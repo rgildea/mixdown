@@ -116,7 +116,7 @@ test("Back from a project just created shows it on Projects, without files and w
   await expect(page).toHaveURL(TRACK_URL);
   await page.goBack();
   await expect(page).toHaveURL("/projects");
-  await expect(row(album).getByRole("cell").nth(1)).toHaveText("2"); // its tracks, not the list from before they were made
+  await expect(row(album).getByTestId("project-meta")).toHaveText("2 tracks"); // its tracks, not the list from before they were made
   await expect(row(empty)).toBeVisible();
   await expect(page.getByRole("dialog")).toBeHidden();
 });

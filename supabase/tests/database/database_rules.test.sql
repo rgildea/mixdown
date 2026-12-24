@@ -112,6 +112,7 @@ insert into documented_functions values
   ('public.mark_delivery_paid(p_delivery_id uuid, p_paid boolean)'),
   ('public.mark_delivery_render(p_version_id uuid, p_for_version_id uuid)'),
   ('public.project_approval_record(p_project_id uuid)'),
+  ('public.project_progress(p_workspace_id uuid, p_archived boolean)'),
   ('public.project_review_status(p_project_id uuid)'),
   ('public.project_studio_name(p_project_id uuid)'),
   ('public.record_review_for_client(p_project_id uuid, p_verdicts jsonb, p_note text, p_client_name text, p_arrived_via text)'),

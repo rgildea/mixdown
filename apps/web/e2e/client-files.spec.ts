@@ -150,13 +150,13 @@ test("on an album, each track downloads from its row in the track list, once (#6
 test("tamper: the route refuses a file until the studio marks it paid, and to another studio (#359, #94)", async ({ page, browser }) => {
   const { sharePath, projectUrl, projectId } = await engineerShares(page, `Files paid ${Date.now()}`);
   await release(page, projectUrl, /Require payment/);
-  // The Projects list says how far the project has gone (#697): waiting for payment, then (below) released.
+  // The Projects list says how far the project has gone (#697, #229): waiting for payment, then (below) delivered.
   const listed = page
     .getByRole("table", { name: "Projects" })
     .getByRole("row")
     .filter({ has: page.locator(`a[href="/projects/${projectId}"]`) });
   await page.goto("/projects");
-  await expect(listed.getByRole("cell").nth(2)).toHaveText("Waiting for payment");
+  await expect(listed.getByTestId("stage").first()).toHaveText("Waiting for payment");
   const { ctx, client } = await clientOpens(browser, sharePath);
   // The page lists the files with a lock and no Download, and the words wait on payment, not on a release (#583)…
   await expect(files(client).getByRole("heading", { name: "Your files are ready once paid" })).toBeVisible();
@@ -191,17 +191,13 @@ test("tamper: the route refuses a file until the studio marks it paid, and to an
 
   // Positive control: the studio marks it paid (#94), and the same request signs, and is logged.
   await page.goto(projectUrl);
-  // Waiting for payment is a tag on the meta line, with a link in words beside it (#933). On a phone the header row wraps,
+  // The stage line says Waiting for payment, with the way to the Delivery page in words (#933, #229). On a phone the header row wraps,
   // nothing scrolls sideways, and the link and ⋯ show.
   const toDelivery = page.getByRole("link", { name: "Mark as paid or withdraw", exact: true });
   const size = page.viewportSize()!;
   for (const width of [320, 390]) {
     await page.setViewportSize({ width, height: 640 });
     await expect(toDelivery).toBeInViewport();
-    // The Opened tag (#727) wraps above the delivery's status, and the two never touch.
-    const opened = (await page.getByTestId("link-opened").boundingBox())!;
-    const status = (await page.getByTestId("delivery-status").boundingBox())!;
-    expect(status.y - (opened.y + opened.height), `${width} px: space between the tags`).toBeGreaterThanOrEqual(4);
     await expect(page.getByRole("button", { name: "Project actions" })).toBeInViewport();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   }
@@ -211,7 +207,7 @@ test("tamper: the route refuses a file until the studio marks it paid, and to an
   await page.getByTestId("delivery-payment").getByRole("button", { name: "Mark as paid" }).click();
   await expect(page.getByTestId("delivery-payment")).toContainText("Marked paid");
   await page.goto("/projects");
-  await expect(listed.getByRole("cell").nth(2)).toHaveText("Released");
+  await expect(listed.getByTestId("stage").first()).toHaveText("Delivered");
   await page.goBack();
   await client.reload();
   await expect(files(client)).not.toContainText("once paid");
@@ -271,9 +267,9 @@ test("I've paid tells the studio and unlocks nothing; the studio clears it or ma
   // The studio sees it on the list, the project and the Delivery page.
   await page.goto("/projects");
   const row = page.getByRole("table", { name: "Projects" }).getByRole("row").filter({ has: page.locator(`a[href="/projects/${projectId}"]`) });
-  await expect(row.getByRole("cell").nth(2)).toContainText("Client says they've paid");
+  await expect(row.getByRole("cell").nth(1)).toHaveText("Waiting for paymentNext: check the payment · client says they’ve paid");
   await page.goto(projectUrl);
-  await expect(page.getByRole("main").getByText("Client says they've paid")).toBeVisible();
+  await expect(page.getByTestId("stage-line")).toHaveText("Waiting for paymentYour turn: your client says they’ve paid. Mark as paid or withdraw");
   await page.goto(`${projectUrl}/delivery`);
   const payment = page.getByTestId("delivery-payment");
   await expect(payment).toContainText("says they've paid");

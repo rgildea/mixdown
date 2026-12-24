@@ -1,7 +1,7 @@
 // Projects (ADR 0017, #199): the rules shared by the forms, the Server Actions and the project Route Handler.
 
 import { isUuid } from "./comment-rules";
-import type { ProjectStatus } from "./review-rules";
+import type { Stage } from "./stage-rules";
 
 export const TEXT_MAX = 200;
 
@@ -53,30 +53,24 @@ export function trackCount(n: number): string {
 export type HeaderAction = "add-track" | "share" | "release";
 
 /**
- * The project header's one amber button (#696): the project's next step. No tracks: add them ("add-track": the empty
- * state's Choose files, #534). Tracks but no mix yet: none; Share shows but has nothing to play yet (#534), and each track's player slot
- * has its Upload mix. Mixes but no live link:
- * Share (released files too: clients collect them through the link). Every track approved and nothing released: Release
- * files. Otherwise none, so amber never marks a step that's done.
+ * The project header's one amber button (#696): the step its stage line names (#229). No tracks: add them ("add-track":
+ * the empty state's Choose files, #534). Tracks but no mix yet: none; Share shows but has nothing to play yet (#534),
+ * and each track's player slot has its Upload mix. Every track approved and nothing released: Release files. Mixes but
+ * no live link: Share (released files too: clients collect them through the link). Otherwise none, so amber never marks
+ * a step that's done.
  */
 export function headerAction(p: {
   tracks: number;
   /** Tracks with a mix. */
   mixes: number;
   liveLink: boolean;
-  allApproved: boolean;
-  released: boolean;
+  stage: Stage;
 }): HeaderAction | null {
   if (p.tracks === 0) return "add-track";
   if (p.mixes === 0) return null;
+  if (p.stage === "approved") return "release";
   if (!p.liveLink) return "share";
-  if (p.allApproved && !p.released) return "release";
   return null;
-}
-
-/** The newest activity in a project: its own creation or its latest track's. */
-export function lastUpdated(project: { created_at: string }, tracks: readonly { created_at: string }[]): string {
-  return tracks.reduce((latest, t) => (t.created_at > latest ? t.created_at : latest), project.created_at);
 }
 
 /**
@@ -91,18 +85,6 @@ export function relativeAge(iso: string, now: number): string | null {
   if (hours < 24) return `${hours} h ago`;
   const days = Math.floor(hours / 24);
   return days < 7 ? `${days} d ago` : null;
-}
-
-/** A project's status on the Projects list (#697): its review status, or how far its delivery has gone. */
-export type ListStatus = ProjectStatus | { kind: "payment"; claimed: boolean } | { kind: "released" };
-
-/**
- * The furthest state a project has reached (#697): an active delivery wins over the review status, Waiting for
- * payment until the studio marks it paid, then Released, even with a newer mix in review.
- */
-export function listStatus(review: ProjectStatus, delivery: { payment: string; paid_at: string | null; payment_claimed_at: string | null } | null): ListStatus {
-  if (!delivery) return review;
-  return delivery.payment === "required" && delivery.paid_at === null ? { kind: "payment", claimed: delivery.payment_claimed_at !== null } : { kind: "released" };
 }
 
 /** What deleteProject answers. Its audio is deleted by the audio worker from the ledger rows the delete wrote (ADR 0027). */
@@ -149,13 +131,18 @@ export function neighbourTracks(tracks: readonly { playable: boolean }[], open: 
 
 /**
  * Which track the studio's project page selects (#246): like the client's view, `?track=<id>` names the track, but the
- * studio may select one with no mix yet (to upload its first). Unknown or missing: the first playable track, else track 1.
+ * studio may select one with no mix yet (to upload its first). Unknown or missing: `first`, the track the studio's next
+ * step is on, if there is one (the first with a change request, #229); else the first playable track, else track 1.
  * -1 only when the project has no tracks.
  */
-export function pickStudioTrack(tracks: readonly { id: string; playable: boolean }[], param: string | string[] | undefined): number {
+export function pickStudioTrack(
+  tracks: readonly { id: string; playable: boolean }[],
+  param: string | string[] | undefined,
+  first?: string,
+): number {
   const raw = Array.isArray(param) ? param[0] : param;
   const i = typeof raw === "string" ? tracks.findIndex((t) => t.id === raw) : -1;
-  return i !== -1 ? i : pickTrack(tracks, undefined);
+  return i !== -1 ? i : pickTrack(tracks, first);
 }
 
 /** The project page with a track selected (#246), the studio's place for one track since the track page went away. */

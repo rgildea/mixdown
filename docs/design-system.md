@@ -351,24 +351,30 @@ Where a control goes is decided by how often it's used, not by when it was added
     own tighter tracking. The page also sets its leads (17 to 22px) and small headings (24px) outside the type scale.
 - **Login**: `text-title`, `Field` + `Input`, a primary `Button`; `Alert` for the sent link, which takes focus as it replaces the form.
 - **Projects** (`/projects`, the engineer's home since #199): `PageHeader` with a primary
-  "New project", then one **track sheet** table with a row per project: a `TrackMeter` (one bar per track, up to 10),
-  the title (link to the project page, singles too) with artist and open comments (`accent-text`) under it, track
-  count, status and last updated. STATUS is the furthest state (#697): Released (`success`), Waiting for payment
-  (`accent`), else the review status (Approved, Changes requested, "n of m approved", In review). UPDATED is relative
-  ("2 h ago") for a week, then the date. On a phone only the title cell shows: the title, then artist, track count,
-  open comments and the status tag, which wraps under them when the line is full. Headers are mono caps `text-xs`
-  `subtle` on a `line` rule; numbers in mono. Empty: "No projects yet".
-- **Project** (`/projects/[id]`): back "← Projects", the title, a meta line `artist · N tracks · N of M approved`, then,
-  while a link is live, a neutral `Tag` "Not opened yet" or "Opened 2 h ago" (`LinkOpenedTag`, #727), ending
-  with the delivery's status once files are released: a `Tag`, then a `foreground` underlined link to the Delivery page
-  that says what it's for (`success` "Delivered" and "View delivery", or `accent` "Waiting for payment" and "Mark as paid
-  or withdraw", #933; a 34 px hit area around the link), then `Client: …` with the `StudioOnly` mark (lock + "Studio only", `text-xs
-  subtle`); on the right, in one row that the text beside it wraps around (two rows at 320 px, ⋯ always beside Add track, #933), **Share** (a `success` dot while a link
+  "New project", then one **track sheet** table with a row per project, grouped by whose turn it is (#229): a
+  `surface-sunken` heading row per group, "Your turn" (`foreground`), "Client's turn" and "Delivered" (`subtle`), each
+  with its count in mono; an empty group is left out. A row: a `TrackMeter` (one bar per track, up to 10), the title
+  (link to the project page, singles too) with artist and track count under it, then STAGE, the stage as a `Tag`
+  (`StageTag`: Draft and In review neutral, Changes requested `danger`, Approved and Delivered `success`, Waiting for
+  payment `accent`) with one `text-xs` line under it: the next step ("Next: …"), or in review "Not opened yet" /
+  "Opened 2 h ago" and "2 of 4 approved", then open comments (`accent-text`). UPDATED is when anything last happened,
+  relative ("2 h ago") for a week, then the date; rows sort by it. On a phone only the title cell shows: the title,
+  artist and track count, then the tag and its line, which wraps under the tag when the line is full. Archived projects
+  use the same table with no groups and only the tag. Headers are mono caps `text-xs` `subtle` on a `line` rule; numbers
+  in mono. Empty: "No projects yet".
+- **Project** (`/projects/[id]`): back "← Projects", the title, then the **stage line** (#229, `stage-line.tsx`): the stage's `Tag`,
+  whose turn it is in `foreground` ("Your turn:", "Client's turn.", "Done.") and the next step in `muted`, with a
+  `foreground` underlined link where the step is elsewhere: the tracks that need a new mix (three names, then "and 2
+  more"), "Mark as paid or withdraw" or "View delivery" (the Delivery page, #933). Then one quiet `text-sm` meta line,
+  `artist · N tracks · N of M approved · Client: …`: the count only while some tracks are approved and some aren't, the
+  client with the `StudioOnly` mark (lock + "Studio only", `text-xs subtle`). Nothing is said twice: a single's own status shows
+  only when it adds to the stage (delivered for another version, an earlier version approved, or who approved when no
+  review card names them); on the right, in one row that the text beside it wraps around (two rows at 320 px, ⋯ always beside Add track, #933), **Share** (a `success` dot while a link
   is live, named "Share, link on", #463; only once the project has a track or a link is out, #534), "Release files" (until a
   delivery is out), "Add track" (once the project has a track) and the project's ⋯
-  `Menu` (`secondary` trigger, "Project actions", #462). One of them is amber, the project's next step (#696,
+  `Menu` (`secondary` trigger, "Project actions", #462). One of them is amber, the stage line's next step (#696,
   `headerAction`): no tracks, the empty state's Choose files; tracks but no mix yet, none (each player slot has its
-  Upload mix); mixes but no live link, Share (released too: clients collect files through the
+  Upload mix); mixes but no live link and not every track approved, Share (released too: clients collect files through the
   link); every track approved and nothing released,
   Release files; otherwise none. The ⋯ menu: Edit details…, View delivery (while files are released, #933), Approval record (once the
   project has a review), Record client review… (hint "A review the client sent by email or call"; once a track has a
