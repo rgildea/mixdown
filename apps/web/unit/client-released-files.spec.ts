@@ -64,6 +64,8 @@ test.describe("isDelivered", () => {
   const V3 = "33333333-3333-3333-3333-333333333333";
   const row = (over: Partial<ClientDeliveryRow> = {}): ClientDeliveryRow => ({
     state: "released",
+    delivery_id: "dddddddd-dddd-dddd-dddd-dddddddddddd",
+    payment_claimed_at: null,
     released_at: "2026-12-07T10:00:00Z",
     withdrawn_at: null,
     item_id: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",

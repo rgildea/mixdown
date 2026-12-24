@@ -246,29 +246,7 @@ export function nameList(names: readonly string[]): string {
   return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 }
 
-export type ProjectStatus =
-  | { kind: "none" }
-  | { kind: "approved" }
-  | { kind: "changes" }
-  | { kind: "partial"; approved: number; total: number }
-  | { kind: "review" };
-
-/**
- * A project's status for the studio (projects list, project header): Approved when every track with a mix is; Changes
- * requested when any track is (and isn't approved); "n of m approved" when some are; else In review. Tracks with no mix
- * don't count; a project with none has no status.
- */
-export function projectStatus(statuses: readonly TrackStatus[]): ProjectStatus {
-  const live = statuses.filter((s) => s.kind !== "none");
-  if (!live.length) return { kind: "none" };
-  const approved = live.filter((s) => s.kind === "approved").length;
-  if (approved === live.length) return { kind: "approved" };
-  if (live.some((s) => s.kind === "changes")) return { kind: "changes" };
-  if (approved) return { kind: "partial", approved, total: live.length };
-  return { kind: "review" };
-}
-
-/** "1 of 3 approved" for the project header (null when there's nothing to review). */
+/** "1 of 3 approved" for the approval record (null when there's nothing to review). */
 export function approvedCount(statuses: readonly TrackStatus[]): string | null {
   const live = statuses.filter((s) => s.kind !== "none");
   if (!live.length) return null;

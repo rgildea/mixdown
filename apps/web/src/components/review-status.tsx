@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { Tag, cx } from "@/components/ui";
-import { LocalDate, RelativeDate } from "@/components/local-date";
+import { LocalDate } from "@/components/local-date";
 import { nameList, type TrackStatus, type Withdrawn } from "@/lib/review-rules";
-import type { ListStatus } from "@/lib/project-rules";
+import { STAGE_LABEL, type Stage } from "@/lib/stage-rules";
 import { deliveredLabel, type DeliveredItem } from "@/lib/delivery-rules";
 
 /** A track's review status (ADR 0020, #93): a tag plus who. The client's sheet after submitting, and the studio's pages. */
@@ -60,31 +60,11 @@ export function DeliveredStatus({ item, status }: { item: DeliveredItem; status:
   );
 }
 
-/**
- * A project's status on the projects list (#93, #697): Released, Waiting for payment, Approved, Changes requested,
- * "n of m approved", In review.
- */
-export function ProjectStatusTag({ status }: { status: ListStatus }) {
-  if (status.kind === "none") return null;
-  if (status.kind === "released") return <Tag tone="success">Released</Tag>;
-  if (status.kind === "payment") return <Tag tone="accent">Waiting for payment</Tag>;
-  if (status.kind === "approved") return <Tag tone="success">Approved</Tag>;
-  if (status.kind === "changes") return <Tag tone="danger">Changes requested</Tag>;
-  if (status.kind === "partial") return <span className="text-sm text-subtle">{status.approved} of {status.total} approved</span>;
-  return <Tag>In review</Tag>;
-}
+const STAGE_TONE = { draft: "neutral", review: "neutral", changes: "danger", approved: "success", payment: "accent", delivered: "success" } as const;
 
-/**
- * Whether a client has opened the project's live link (#727, ADR 0033): "Not opened yet", or "Opened 2 h ago" with the
- * latest time. It never says who: anyone with the link counts.
- */
-export function LinkOpenedTag({ at }: { at: string | null }) {
-  return (
-    <Tag className="my-0.5 align-middle" data-testid="link-opened">
-      <span className="sr-only">Review link: </span>
-      {at ? <span>Opened <RelativeDate iso={at} midSentence /></span> : "Not opened yet"}
-    </Tag>
-  );
+/** A project's stage (#229), on the Projects list and in the project header. */
+export function StageTag({ stage }: { stage: Stage }) {
+  return <Tag tone={STAGE_TONE[stage]} data-testid="stage">{STAGE_LABEL[stage]}</Tag>;
 }
 
 /**

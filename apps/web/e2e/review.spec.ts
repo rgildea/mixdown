@@ -278,7 +278,7 @@ test("two guests review a 2-track project; a new mix, also approved, and withdra
   await expect(row(g1.page, a)).toContainText("ApprovedK.");
   await expect(verdictRow(g1.page, a).getByRole("button", { name: "Withdraw" })).toHaveCount(0);
   await page.goto(projectPath);
-  await expect(page.getByText("2 of 2 approved")).toBeVisible();
+  await expect(page.getByTestId("stage-line")).toHaveText("ApprovedYour turn: release the files.");
   await g1.ctx.close();
   await g2.ctx.close();
 });

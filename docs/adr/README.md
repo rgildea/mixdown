@@ -27,7 +27,7 @@ supersedes the old one, which keeps its changelog.
 | [0011](0011-engineer-profiles-and-studio-badge.md) | Engineer profiles table; Studio badge stored on comments, set by a trigger | Accepted |
 | [0012](0012-roles-and-permissions.md) | Studio roles (owner/admin/member) for members; per-song grants for listeners (approve via ADR 0020) | Accepted (amended 2026-11-25) |
 | [0013](0013-comment-edit-delete-resolve.md) | Comment edit, delete and resolve through security-definer functions; no direct update/delete grants | Accepted (amended 2026-12-09: range comments, #607; replies 2026-12-20, #266) |
-| [0014](0014-notification-email.md) | Notification email: Postgres outbox filled by triggers, sent over SMTP by the Next.js server | Accepted (amended 2026-12-07: files-ready email) |
+| [0014](0014-notification-email.md) | Notification email: Postgres outbox filled by triggers, sent over SMTP by the Next.js server | Accepted (amended 2026-12-07: files-ready email; 2026-12-23: the client says they've paid, #728) |
 | [0015](archive/0015-song-approver-and-approvals.md) | One approver per song via a personal approver link (no login); approvals log + approved pointer | Superseded by 0020 |
 | [0016](0016-archive-and-delete-songs.md) | Projects and tracks: hard delete (database first, then R2), project archive, rename, version names, reorder by definer function | Accepted (amended 2026-11-28) |
 | [0017](0017-projects.md) | Every song in one project (single = one track); links and listener grants per project, checked live | Accepted |
@@ -38,7 +38,7 @@ supersedes the old one, which keeps its changelog.
 | [0022](0022-server-actions-refresh-and-app-wide-uploads.md) | Changes are Server Actions that `refresh()` the page (no `window` events); the upload queue lives in the `/projects` layout | Accepted |
 | [0023](0023-rules-that-must-hold-stay-in-postgres.md) | Rules that must hold against the API stay in Postgres; no move to the app before the beta; simplify the SQL in place | Accepted |
 | [0024](0024-one-vocabulary-tracks-and-versions.md) | One vocabulary: `songs` → `tracks`, `mix_versions` → `versions` in database, code and URLs; built last in Sprint 10, no redirects | Accepted |
-| [0025](0025-delivery-and-release.md) | Delivery: a pinned release (approved version by default, extra files, free or paid chosen); per project, clients hear Open, Listen only or a preview until release | Accepted |
+| [0025](0025-delivery-and-release.md) | Delivery: a pinned release (approved version by default, extra files, free or paid chosen); per project, clients hear Open, Listen only or a preview until release | Accepted (amended 2026-12-23: the client says they've paid, #728) |
 | [0026](0026-audio-worker-in-the-app.md) | Upload encodes run on a server: a worker route in the Next.js app runs ffmpeg, queued in Postgres; preview copy first, analysis stays in the browser | Accepted |
 | [0027](0027-storage-cap-per-workspace.md) | One storage limit per workspace (20 GB, the free tier), summed by the database from its rows plus a ledger of unfinished uploads and undone deletes; refused before signing; the audio worker clears the ledger | Accepted |
 | [0028](0028-review-link-password-and-closing-date.md) | A review link can have a closing date (closes for everyone, reopened by moving it) and a password (bcrypt hash checked when redeeming, adding or changing it asks everyone again, wrong guesses capped per link) | Accepted |

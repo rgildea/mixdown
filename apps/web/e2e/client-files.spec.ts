@@ -150,18 +150,19 @@ test("on an album, each track downloads from its row in the track list, once (#6
 test("tamper: the route refuses a file until the studio marks it paid, and to another studio (#359, #94)", async ({ page, browser }) => {
   const { sharePath, projectUrl, projectId } = await engineerShares(page, `Files paid ${Date.now()}`);
   await release(page, projectUrl, /Require payment/);
-  // The Projects list says how far the project has gone (#697): waiting for payment, then (below) released.
+  // The Projects list says how far the project has gone (#697, #229): waiting for payment, then (below) delivered.
   const listed = page
     .getByRole("table", { name: "Projects" })
     .getByRole("row")
     .filter({ has: page.locator(`a[href="/projects/${projectId}"]`) });
   await page.goto("/projects");
-  await expect(listed.getByRole("cell").nth(2)).toHaveText("Waiting for payment");
+  await expect(listed.getByTestId("stage").first()).toHaveText("Waiting for payment");
   const { ctx, client } = await clientOpens(browser, sharePath);
   // The page lists the files with a lock and no Download, and the words wait on payment, not on a release (#583)…
   await expect(files(client).getByRole("heading", { name: "Your files are ready once paid" })).toBeVisible();
   await expect(files(client).getByRole("img", { name: "Locked until paid" })).toHaveCount(1);
-  await expect(files(client).getByRole("button")).toHaveCount(0);
+  // …the only button tells the studio they've paid (#728)…
+  await expect(files(client).getByRole("button")).toHaveText(["I've paid"]);
 
   // …and the route refuses the file anyway, logging nothing.
   const item = adminSql(
@@ -190,17 +191,13 @@ test("tamper: the route refuses a file until the studio marks it paid, and to an
 
   // Positive control: the studio marks it paid (#94), and the same request signs, and is logged.
   await page.goto(projectUrl);
-  // Waiting for payment is a tag on the meta line, with a link in words beside it (#933). On a phone the header row wraps,
+  // The stage line says Waiting for payment, with the way to the Delivery page in words (#933, #229). On a phone the header row wraps,
   // nothing scrolls sideways, and the link and ⋯ show.
   const toDelivery = page.getByRole("link", { name: "Mark as paid or withdraw", exact: true });
   const size = page.viewportSize()!;
   for (const width of [320, 390]) {
     await page.setViewportSize({ width, height: 640 });
     await expect(toDelivery).toBeInViewport();
-    // The Opened tag (#727) wraps above the delivery's status, and the two never touch.
-    const opened = (await page.getByTestId("link-opened").boundingBox())!;
-    const status = (await page.getByTestId("delivery-status").boundingBox())!;
-    expect(status.y - (opened.y + opened.height), `${width} px: space between the tags`).toBeGreaterThanOrEqual(4);
     await expect(page.getByRole("button", { name: "Project actions" })).toBeInViewport();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   }
@@ -210,7 +207,7 @@ test("tamper: the route refuses a file until the studio marks it paid, and to an
   await page.getByTestId("delivery-payment").getByRole("button", { name: "Mark as paid" }).click();
   await expect(page.getByTestId("delivery-payment")).toContainText("Marked paid");
   await page.goto("/projects");
-  await expect(listed.getByRole("cell").nth(2)).toHaveText("Released");
+  await expect(listed.getByTestId("stage").first()).toHaveText("Delivered");
   await page.goBack();
   await client.reload();
   await expect(files(client)).not.toContainText("once paid");
@@ -229,5 +226,68 @@ test("tamper: the route refuses a file until the studio marks it paid, and to an
   expect((await client.request.get(url)).status()).toBe(409);
   expect(adminSql(`select string_agg(paid::text, ',' order by marked_at) from public.delivery_payments where delivery_id = '${deliveryId}'`)).toBe("true,false");
   await other.close();
+  await ctx.close();
+});
+
+test("I've paid tells the studio and unlocks nothing; the studio clears it or marks it paid (#728)", async ({ page, browser }) => {
+  test.slow(); // three sessions and several page loads
+  const { sharePath, projectUrl, projectId } = await engineerShares(page, `Says paid ${Date.now()}`);
+  await release(page, projectUrl, /Require payment/);
+  const { ctx, client } = await clientOpens(browser, sharePath);
+  const deliveryId = adminSql(`select id from public.deliveries where project_id = '${projectId}' and withdrawn_at is null and replaced_by is null`);
+  const item = adminSql(`select id from public.delivery_items where delivery_id = '${deliveryId}'`);
+  const claimed = () => adminSql(`select payment_claimed_at is not null from public.deliveries where id = '${deliveryId}'`);
+  const emails = () => adminSql(`select count(*) from private.email_outbox where kind = 'payment_claimed' and project_id = '${projectId}'`);
+  const members = adminSql(`select count(*) from public.workspace_members m join public.projects p on p.workspace_id = m.workspace_id where p.id = '${projectId}'`);
+
+  // Another studio's member, with no link to this project, can't claim it through the raw API.
+  const other = await browser.newPage();
+  await signIn(other, DEV2);
+  expect((await sessionRpc(await other.context().cookies(), "claim_delivery_paid", { p_delivery_id: deliveryId })).body?.code).toBe("42501");
+  expect(claimed()).toBe("f");
+  await other.close();
+
+  // The client says so by keyboard: the card says the studio was told, and keeps the focus.
+  await files(client).getByRole("button", { name: "I've paid" }).focus();
+  await client.keyboard.press("Enter");
+  const told = files(client).getByTestId("payment-claimed");
+  await expect(told).toContainText("that you've paid");
+  await expect(told).toBeFocused();
+  await expect(files(client).getByRole("button")).toHaveCount(0);
+  expect(emails()).toBe(members);
+
+  // Nothing unlocked, and saying it again through the raw API adds no email.
+  expect((await client.request.get(`/api/deliveries/items/${item}/download`)).status()).toBe(409);
+  expect((await sessionRpc(await client.context().cookies(), "claim_delivery_paid", { p_delivery_id: deliveryId })).body?.code).toBeUndefined();
+  expect(emails()).toBe(members);
+  // The client can't clear it: that's the studio's answer.
+  expect((await sessionRpc(await client.context().cookies(), "clear_payment_claim", { p_delivery_id: deliveryId })).body?.code).toBe("42501");
+  expect(claimed()).toBe("t");
+
+  // The studio sees it on the list, the project and the Delivery page.
+  await page.goto("/projects");
+  const row = page.getByRole("table", { name: "Projects" }).getByRole("row").filter({ has: page.locator(`a[href="/projects/${projectId}"]`) });
+  await expect(row.getByRole("cell").nth(1)).toHaveText("Waiting for paymentNext: check the payment · client says they’ve paid");
+  await page.goto(projectUrl);
+  await expect(page.getByTestId("stage-line")).toHaveText("Waiting for paymentYour turn: your client says they’ve paid. Mark as paid or withdraw");
+  await page.goto(`${projectUrl}/delivery`);
+  const payment = page.getByTestId("delivery-payment");
+  await expect(payment).toContainText("says they've paid");
+
+  // Payment hasn't arrived: back to waiting, and the client can say it again.
+  await payment.getByRole("button", { name: "Payment hasn't arrived" }).click();
+  await expect(payment).not.toContainText("says they've paid");
+  await expect(payment.getByRole("button", { name: "Mark as paid" })).toBeFocused();
+  await client.reload();
+  await files(client).getByRole("button", { name: "I've paid" }).click();
+  await expect(told).toBeVisible();
+
+  // Mark as paid answers it, and the files open.
+  await page.reload();
+  await payment.getByRole("button", { name: "Mark as paid" }).click();
+  await expect(payment).toContainText("Marked paid");
+  expect(claimed()).toBe("f");
+  await client.reload();
+  await expect(files(client).getByRole("heading", { name: "Your files are ready" })).toBeVisible();
   await ctx.close();
 });
