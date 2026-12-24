@@ -45,7 +45,7 @@ export async function loadProjects(workspaceId: string, archived: boolean): Prom
     .select(
       `id, title, artist, payment_required,
        share_links!share_links_project_id_fkey (expires_at, share_link_opens (last_opened_at)),
-       deliveries!deliveries_project_id_fkey (payment, paid_at),
+       deliveries!deliveries_project_id_fkey (payment, paid_at, payment_claimed_at),
        tracks!tracks_project_fkey (
          current:versions!tracks_current_version_fkey (open:comments!comments_track_id_version_id_fkey (count)))`,
     )
@@ -74,7 +74,7 @@ export async function loadProjects(workspaceId: string, archived: boolean): Prom
       const { stage, turn } = projectStage({
         ...r,
         linkLive: link !== null && !isClosed(link.expires_at, now),
-        delivery: delivery && { awaitingPayment: delivery.payment === "required" && delivery.paid_at === null, claimed: false },
+        delivery: delivery && { awaitingPayment: delivery.payment === "required" && delivery.paid_at === null, claimed: delivery.payment_claimed_at !== null },
       });
       return [
         {

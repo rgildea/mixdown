@@ -39,14 +39,14 @@ isOneToOne: false
                   ]
                 },"deliveries": {
                   Row: {
-                    "id": string,"paid_at": string | null,"paid_marked_by": string | null,"payment": string,"project_id": string,"released_at": string,"released_by": string,"replaced_by": string | null,"withdrawn_at": string | null,"withdrawn_by": string | null
+                    "id": string,"paid_at": string | null,"paid_marked_by": string | null,"payment": string,"payment_claimed_at": string | null,"payment_claimed_name": string | null,"project_id": string,"released_at": string,"released_by": string,"replaced_by": string | null,"withdrawn_at": string | null,"withdrawn_by": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "id"?: string,"paid_at"?: string | null,"paid_marked_by"?: string | null,"payment": string,"project_id": string,"released_at"?: string,"released_by": string,"replaced_by"?: string | null,"withdrawn_at"?: string | null,"withdrawn_by"?: string | null
+                    "id"?: string,"paid_at"?: string | null,"paid_marked_by"?: string | null,"payment": string,"payment_claimed_at"?: string | null,"payment_claimed_name"?: string | null,"project_id": string,"released_at"?: string,"released_by": string,"replaced_by"?: string | null,"withdrawn_at"?: string | null,"withdrawn_by"?: string | null
                   }
                   Update: {
-                    "id"?: string,"paid_at"?: string | null,"paid_marked_by"?: string | null,"payment"?: string,"project_id"?: string,"released_at"?: string,"released_by"?: string,"replaced_by"?: string | null,"withdrawn_at"?: string | null,"withdrawn_by"?: string | null
+                    "id"?: string,"paid_at"?: string | null,"paid_marked_by"?: string | null,"payment"?: string,"payment_claimed_at"?: string | null,"payment_claimed_name"?: string | null,"project_id"?: string,"released_at"?: string,"released_by"?: string,"replaced_by"?: string | null,"withdrawn_at"?: string | null,"withdrawn_by"?: string | null
                   }
                   Relationships: [
                     {
@@ -507,9 +507,15 @@ isOneToOne: false
 "cancel_upload":
 { Args: { "p_keys": (string)[] }; Returns: undefined
                            },
+"claim_delivery_paid":
+{ Args: { "p_delivery_id": string }; Returns: undefined
+                           },
+"clear_payment_claim":
+{ Args: { "p_delivery_id": string }; Returns: undefined
+                           },
 "client_delivery":
 { Args: { "p_project_id": string }; Returns: {
-              "delivery_id": string,"file_name": string,"is_approved_file": boolean,"item_id": string,"item_position": number,"kind": string,"released_at": string,"size_bytes": number,"state": string,"title": string,"version_id": string,"withdrawn_at": string
+              "delivery_id": string,"file_name": string,"is_approved_file": boolean,"item_id": string,"item_position": number,"kind": string,"payment_claimed_at": string,"released_at": string,"size_bytes": number,"state": string,"title": string,"version_id": string,"withdrawn_at": string
             }[]
                            },
 "delete_comment":

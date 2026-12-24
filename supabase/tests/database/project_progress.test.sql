@@ -3,7 +3,7 @@
 -- track with no mix doesn't count), and updated_at follows the last thing that happened.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(15);
+select plan(16);
 \ir helpers/app_reserves_storage.psql
 
 select public.invite_user('alice@example.test'), public.invite_user('bob@example.test');
@@ -76,6 +76,10 @@ insert into public.deliveries (project_id, payment, released_by, released_at) va
   ('22900000-0000-0000-0000-00000000000a', 'required', 'a1111111-1111-1111-1111-111111111111', '2026-01-08');
 select pg_temp.login_as('a1111111-1111-1111-1111-111111111111');
 select is(pg_temp.updated(), '2026-01-08'::timestamptz, 'a release moves the time');
+reset role;
+update public.deliveries set payment_claimed_at = '2026-01-09' where project_id = '22900000-0000-0000-0000-00000000000a';
+select pg_temp.login_as('a1111111-1111-1111-1111-111111111111');
+select is(pg_temp.updated(), '2026-01-09'::timestamptz, 'so does the client saying they''ve paid (#728)');
 
 -- ---------- Which projects ----------
 select is((select count(*)::int from public.project_progress(pg_temp.studio(), false)), 2, 'active projects, the empty one too');

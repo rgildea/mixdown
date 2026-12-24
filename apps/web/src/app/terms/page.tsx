@@ -44,7 +44,7 @@ const STORED: [who: string, what: string][] = [
   ],
   [
     "Anyone with a review link",
-    "An anonymous session (no email or password); the name you type when you comment or submit a review; your comments, notes and approvals, with the time and version. If you ask for emails about new versions and files, the address you give and when you gave it. For each link, when it was first and last opened: not who opened it, or how often.",
+    "An anonymous session (no email or password); the name you type when you comment or submit a review; your comments, notes and approvals, with the time and version; when you told the studio you've paid for released files. If you ask for emails about new versions and files, the address you give and when you gave it. For each link, when it was first and last opened: not who opened it, or how often.",
   ],
   ["Your browser", "Sign-in cookies, an unsent review draft, your loudness-match setting and your theme (dark, light or your device's). No ad or analytics trackers."],
   ["Logs", "Our providers keep standard request logs (IP address, browser, time) for a limited time, for security and fixing problems."],
@@ -167,7 +167,7 @@ export default function TermsPage() {
           <Section n="03" title="What it's used for">
             <p>
               Only to run Mixdown: playing mixes, showing comments and reviews, sending the emails you&apos;d expect
-              (sign-in links, a client commented, a new version or your files being ready, when you asked to hear about them), and fixing problems. Never for ads, and never sold.
+              (sign-in links, a client commented or said they&apos;ve paid, a new version or your files being ready, when you asked to hear about them), and fixing problems. Never for ads, and never sold.
             </p>
           </Section>
           <Section n="04" title="Who processes it">

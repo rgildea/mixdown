@@ -65,7 +65,7 @@ export default async function DeliveryPage({ params, searchParams }: PageProps<"
     supabase
       .from("deliveries")
       .select(
-        "id, payment, released_at, paid_at, paid_marked_by, delivery_items (id, position, kind, track_id, track_title, version_number, file_name, size_bytes, sha256, approved_version_number)",
+        "id, payment, released_at, paid_at, paid_marked_by, payment_claimed_at, payment_claimed_name, delivery_items (id, position, kind, track_id, track_title, version_number, file_name, size_bytes, sha256, approved_version_number)",
       )
       .eq("project_id", project.id)
       .is("withdrawn_at", null)
@@ -192,6 +192,7 @@ export default async function DeliveryPage({ params, searchParams }: PageProps<"
                       }
                     : null
                 }
+                claim={delivery.payment_claimed_at ? { at: delivery.payment_claimed_at, name: delivery.payment_claimed_name } : null}
               />
             )
           }

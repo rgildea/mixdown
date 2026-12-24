@@ -19,7 +19,7 @@ as $$
       (select max(a.created_at) from public.review_actions a join public.tracks t on t.id = a.track_id where t.project_id = p.id),
       (select max(s.created_at) from public.review_submissions s where s.project_id = p.id),
       (select max(l.created_at) from public.share_links l where l.project_id = p.id),
-      (select max(greatest(d.released_at, d.paid_at, d.withdrawn_at)) from public.deliveries d where d.project_id = p.id)
+      (select max(greatest(d.released_at, d.payment_claimed_at, d.paid_at, d.withdrawn_at)) from public.deliveries d where d.project_id = p.id)
     )
   from public.projects p
   cross join lateral (

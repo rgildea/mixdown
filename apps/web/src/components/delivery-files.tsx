@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { Alert, Button, ErrorText, Tag } from "@/components/ui";
+import { claimDeliveryPaid } from "@/app/delivery-actions";
 import { DownloadIcon } from "@/components/download-icon";
 import { LocalDate } from "@/components/local-date";
 import type { ClientFiles } from "@/lib/delivery-rules";
@@ -28,6 +29,7 @@ import { zipProgressLine, zipStoppedLine } from "@/lib/zip-rules";
  * Download moves there (`FileDownload` in its FILE column) and this card keeps its heading, Download all and the extra
  * files only (`tracksInSheet`); the checksum line goes under the track list. A single has no track list: its file stays
  * here.
+ * #728: while it waits for payment, a client presses I've paid once; then the card says the studio was told.
  */
 export function DeliveryFiles({
   files,
@@ -35,6 +37,7 @@ export function DeliveryFiles({
   recordHref,
   projectTitle,
   tracksInSheet = false,
+  canClaim,
 }: {
   files: Exclude<ClientFiles, { state: "none" }>;
   studio: string | null;
@@ -42,6 +45,8 @@ export function DeliveryFiles({
   projectTitle: string;
   /** An album (#603): the tracks' files are in the track list, so the card lists only the extra files. */
   tracksInSheet?: boolean;
+  /** A client, who can say they've paid (#728); not a studio member looking at their own link. */
+  canClaim: boolean;
 }) {
   const all = useDownloadAll(files.state === "withdrawn" ? [] : files.files, projectTitle);
   const running = all.state.kind === "running";
@@ -89,8 +94,8 @@ export function DeliveryFiles({
             <p className="text-sm text-subtle">
               {locked ? (
                 <>
-                  {who} released {filesCount(files.files)} on <LocalDate iso={files.releasedAt} format="day" />. It unlocks here as soon
-                  as the studio marks your payment as received; you don&apos;t need to do anything else on this page.
+                  {who} released {filesCount(files.files)} on <LocalDate iso={files.releasedAt} format="day" />. Downloads open here
+                  as soon as the studio marks your payment as received.
                 </>
               ) : (
                 [studio, filesSummary(files.files)].filter(Boolean).join(" · ")
@@ -100,6 +105,7 @@ export function DeliveryFiles({
           {!locked && <DownloadAllButton state={all.state} total={files.totalBytes} onStart={all.start} onCancel={all.cancel} />}
         </div>
         {!locked && <DownloadAllLine state={all.state} tracksInSheet={tracksInSheet} />}
+        {locked && <PaymentClaim deliveryId={files.deliveryId} claimedAt={files.claimedAt} who={who} canClaim={canClaim} />}
       </div>
       <ol>
         {listed.map((f, i) => (
@@ -155,6 +161,52 @@ export function DeliveryFiles({
         </p>
       )}
     </section>
+  );
+}
+
+/**
+ * The client's side of paying (#728, ADR 0025): I've paid tells the studio, and once anyone on the link has, a line says
+ * so instead. It unlocks nothing: the studio marks the payment. The line takes focus from the button it replaces.
+ */
+function PaymentClaim({ deliveryId, claimedAt, who, canClaim }: { deliveryId: string; claimedAt: string | null; who: string; canClaim: boolean }) {
+  const [error, setError] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+  const pressed = useRef(false);
+  const told = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (claimedAt && pressed.current) told.current?.focus();
+  }, [claimedAt]);
+
+  if (claimedAt) {
+    return (
+      <p ref={told} tabIndex={-1} className="border-l-2 border-accent-line pl-3 text-sm outline-none" data-testid="payment-claimed">
+        {who} was told on <LocalDate iso={claimedAt} format="day" /> that you&apos;ve paid. They&apos;ll check it and open the downloads.
+      </p>
+    );
+  }
+  if (!canClaim) return null;
+  function claim() {
+    pressed.current = true;
+    start(async () => {
+      setError(null);
+      try {
+        const r = await claimDeliveryPaid({ deliveryId });
+        if (!r.ok) setError(r.error);
+      } catch {
+        setError("Couldn't reach the server. Try again.");
+      }
+    });
+  }
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div className="flex items-center gap-3 max-sm:flex-col max-sm:items-stretch">
+        <Button variant="primary" className="shrink-0" onClick={claim} busy={pending}>
+          {pending ? "Telling the studio…" : "I've paid"}
+        </Button>
+        <p className="text-sm text-subtle">Lets the studio know to check for your payment.</p>
+      </div>
+      {error && <ErrorText>{error}</ErrorText>}
+    </div>
   );
 }
 

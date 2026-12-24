@@ -10,7 +10,7 @@ import { sweepRemovedFiles } from "@/lib/delivery-files";
 // Release files (#103, ADR 0025): release, withdraw, and mark paid, as Server Actions that save through the definer
 // functions and call refresh() (ADR 0022). They are public endpoints with untrusted arguments: each checks the session
 // and the input's shape; release_delivery, withdraw_delivery and mark_delivery_paid decide who may (studio members
-// only), and these only turn their refusals into messages. Next checks the Origin. A delivery render is declared at
+// only), claim_delivery_paid lets only a client (#728), and these only turn their refusals into messages. Next checks the Origin. A delivery render is declared at
 // upload (#585, finishUpload), so no action marks one after the fact.
 
 export type DeliveryResult = { ok: true } | { ok: false; error: string };
@@ -83,6 +83,46 @@ export async function markDeliveryPaid(input: unknown): Promise<DeliveryResult> 
     // 22023: a free delivery has nothing to pay; the page never offers it.
     if (error.code === "22023") return { ok: false, error: "This delivery is a free download." };
     console.error("markDeliveryPaid:", error.code, error.message);
+    return { ok: false, error: "Couldn't save. Try again." };
+  }
+  refresh();
+  return { ok: true };
+}
+
+/** The client's "I've paid" (#728): `{ deliveryId }`. Tells the studio, once; it unlocks nothing. */
+export async function claimDeliveryPaid(input: unknown): Promise<DeliveryResult> {
+  const { deliveryId } = (typeof input === "object" && input !== null ? input : {}) as Record<string, unknown>;
+  if (typeof deliveryId !== "string" || !isUuid(deliveryId)) return BAD;
+  if (!(await getSessionUser())) return { ok: false, error: "Your session ended. Open the review link again." };
+  const { error } = await (await createClient()).rpc("claim_delivery_paid", { p_delivery_id: deliveryId });
+  if (error) {
+    // The link was turned off, closed or got a new password since the page loaded.
+    if (error.code === "42501") return { ok: false, error: "This link no longer has access. Ask the studio for a new one." };
+    // Withdrawn, or released again (free, or as a new delivery): the refreshed card says which.
+    if (error.code === "MX410" || error.code === "22023") {
+      refresh();
+      return { ok: false, error: "The studio changed this delivery. Check the files again." };
+    }
+    console.error("claimDeliveryPaid:", error.code, error.message);
+    return { ok: false, error: "Couldn't tell the studio. Try again." };
+  }
+  refresh();
+  return { ok: true };
+}
+
+/** The studio's "Payment hasn't arrived" (#728): `{ deliveryId }`. Clears the client's claim; emails nobody. */
+export async function clearPaymentClaim(input: unknown): Promise<DeliveryResult> {
+  const { deliveryId } = (typeof input === "object" && input !== null ? input : {}) as Record<string, unknown>;
+  if (typeof deliveryId !== "string" || !isUuid(deliveryId)) return BAD;
+  if (!(await getSessionUser())) return ENDED;
+  const { error } = await (await createClient()).rpc("clear_payment_claim", { p_delivery_id: deliveryId });
+  if (error) {
+    if (error.code === "42501") return { ok: false, error: "You can't change this delivery." };
+    if (error.code === "MX410") {
+      refresh();
+      return { ok: false, error: "This delivery was withdrawn or replaced." };
+    }
+    console.error("clearPaymentClaim:", error.code, error.message);
     return { ok: false, error: "Couldn't save. Try again." };
   }
   refresh();

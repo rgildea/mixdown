@@ -146,7 +146,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
     // The active delivery (#103): what each track delivered, for its status and the project's stage (#229).
     supabase
       .from("deliveries")
-      .select("id, payment, paid_at, released_at, delivery_items (track_id, version_number, approved_version_number, delivery_file_id)")
+      .select("id, payment, paid_at, payment_claimed_at, released_at, delivery_items (track_id, version_number, approved_version_number, delivery_file_id)")
       .eq("project_id", project.id)
       .is("withdrawn_at", null)
       .is("replaced_by", null)
@@ -243,7 +243,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
   const { stage, turn } = projectStage({
     ...progress,
     linkLive: link !== null && !linkClosed,
-    delivery: delivery && { awaitingPayment, claimed: false },
+    delivery: delivery && { awaitingPayment, claimed: delivery.payment_claimed_at !== null },
   });
   const changed = stage === "changes" ? tracks.filter((_, i) => statuses[i].kind === "changes") : [];
   const partly = partlyApproved(progress);

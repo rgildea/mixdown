@@ -10,6 +10,7 @@ import {
   renderClientCommentEmail,
   renderClientFilesEmail,
   renderClientVersionEmail,
+  renderPaymentClaimedEmail,
   renderProjectApprovedEmail,
   renderReviewEmail,
   renderVersionEmail,
@@ -82,6 +83,7 @@ function render(g: EmailGroup): Outgoing | null {
     return g.versions?.length ? { ...renderClientVersionEmail({ ...g, versions: g.versions }, review, unsubscribe), headers } : null;
   }
   if (g.kind === "version_uploaded") return g.versions?.length ? renderVersionEmail({ ...g, versions: g.versions }, url) : null;
+  if (g.kind === "payment_claimed") return g.claim ? renderPaymentClaimedEmail({ ...g, claim: g.claim }, `${url}/delivery`) : null;
   if (!g.review) return null;
   if (g.kind === "review_submitted") return renderReviewEmail({ ...g, review: g.review }, url);
   if (g.kind === "project_approved") return renderProjectApprovedEmail({ ...g, review: g.review }, url);
