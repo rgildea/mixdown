@@ -149,3 +149,67 @@ test("tamper: the database refuses a range under 1 s, an end without a start, an
   expect(((await patched.json()) as { code: string }).code).toBe("42501");
   await ctx.close();
 });
+
+test("Loop plays the marked range over and over while a comment is written; a seek outside or Escape ends it (#548)", async ({ page }) => {
+  await engineerShares(page, `Loop ${Date.now()}`);
+  await ready(page);
+  const wave = page.getByTestId("waveform");
+  const loop = page.getByTestId("transport").getByRole("button", { name: "Loop" });
+  await expect(loop).toHaveAttribute("aria-disabled", "true");
+
+  // About 2 s of the 100 s mix, so a wrap comes soon.
+  await drag(page, wave, 0.4, 0.42);
+  const pin = page.getByTestId("draft-pin");
+  await expect(pin).toHaveAttribute("data-end-ms", /\d/);
+  const at = Number(await pin.getAttribute("data-at-ms")) / 1000;
+  const end = Number(await pin.getAttribute("data-end-ms")) / 1000;
+  await expect(loop).toHaveAttribute("aria-disabled", "false");
+  await loop.click();
+  await expect(loop).toHaveAttribute("aria-pressed", "true");
+  // The playhead was at 0:00: Loop takes it to the range's start.
+  await expect.poll(() => audioTime(page)).toBeCloseTo(at, 1);
+
+  // Count the wraps and how far play ever got, in the page: polling from here would miss them.
+  await page.locator("audio").evaluate((a: HTMLAudioElement) => {
+    const w = window as Window & { __loop?: { wraps: number; max: number } };
+    const seen = (w.__loop = { wraps: 0, max: 0 });
+    let last = a.currentTime;
+    const tick = () => {
+      if (a.currentTime < last - 0.5) seen.wraps++;
+      last = a.currentTime;
+      seen.max = Math.max(seen.max, last);
+      requestAnimationFrame(tick);
+    };
+    tick();
+  });
+  const seen = () => page.evaluate(() => (window as Window & { __loop?: { wraps: number; max: number } }).__loop!);
+  await page.getByRole("button", { name: /^Play v/ }).click();
+  await page.getByLabel("Comment", { exact: true }).pressSequentially("Hear the chorus again", { delay: 100 });
+  await expect.poll(async () => (await seen()).wraps, { timeout: 20_000 }).toBeGreaterThanOrEqual(2);
+  expect((await seen()).max).toBeLessThan(end + 0.25);
+  expect(await audioPaused(page)).toBe(false);
+  // The wraps left the draft where it was marked.
+  expect(Number(await pin.getAttribute("data-at-ms")) / 1000).toBe(at);
+
+  // Posting keeps the loop going; the posted comment's own control shows it, and turns it off and on.
+  if (await page.getByLabel("Your name").count()) await page.getByLabel("Your name").fill("R.G.");
+  await page.getByRole("button", { name: "Post comment" }).click();
+  const own = page.getByRole("region", { name: "Comments" }).getByRole("button", { name: /^Loop 0:4\d–0:4\d$/ });
+  await expect(own).toHaveAttribute("aria-pressed", "true");
+  await expect(loop).toHaveAttribute("aria-pressed", "true");
+  await own.click();
+  await expect(loop).toHaveAttribute("aria-pressed", "false");
+  await own.click();
+  await expect(loop).toHaveAttribute("aria-pressed", "true");
+
+  // A seek outside the range turns Loop off; Escape clears the range too.
+  await wave.click({ position: { x: (await wave.boundingBox())!.width * 0.1, y: 40 } });
+  await expect(loop).toHaveAttribute("aria-pressed", "false");
+  await expect.poll(() => audioTime(page)).toBeLessThan(20);
+  await loop.click();
+  await expect(loop).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Escape");
+  await expect(loop).toHaveAttribute("aria-pressed", "false");
+  await expect(loop).toHaveAttribute("aria-disabled", "true");
+  await expect(page.getByTestId("draft-range")).toHaveCount(0);
+});

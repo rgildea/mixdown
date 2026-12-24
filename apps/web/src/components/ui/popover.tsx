@@ -102,6 +102,7 @@ export function Popover({
     };
     const esc = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
+      e.preventDefault(); // this Escape is used up: nothing else on the page acts on it too
       setOpen(false);
       // Back to the trigger when focus was on it or inside the panel (not when it was somewhere else on the page).
       if (rootRef.current?.contains(document.activeElement)) triggerRef.current?.focus();

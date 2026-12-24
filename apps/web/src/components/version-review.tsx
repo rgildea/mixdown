@@ -1,10 +1,12 @@
 "use client";
 
-import { createContext, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
+import { createContext, useEffect, useEffectEvent, useId, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { Button, ButtonLink, Card, cx, ErrorText, Input, Popover, Switch, tagClasses, Tooltip } from "@/components/ui";
 import { WaveformPlayer } from "@/components/waveform-player";
 import { getPickedVersion, setPickedVersion } from "@/components/picked-version";
 import { MediaSession, Transport, useMediaTime, usePlaying, type TrackLink } from "@/components/transport";
+import { useLoop } from "@/components/use-loop";
+import { fitsVersion, outsideRange, type LoopRange } from "@/lib/loop-rules";
 import { useProjectPlayer } from "@/components/project-player";
 import { VersionSwitcher } from "@/components/version-switcher";
 import { AbButton } from "@/components/ab-button";
@@ -249,6 +251,11 @@ export const PlayerVersionContext = createContext<{ versionId: string; show: (id
  * - A drag on the waveform (either way) makes the draft a range, or a point at its start under 1 s, and opens it.
  * - "+ End at {playhead}" turns a point draft into a range ending at the playhead (touch and keyboard).
  * - A seek leaves a range alone (it was marked on purpose); only × clears it. A point still follows seeks.
+ * Loop (#548) plays the marked range over and over: the draft's, or one marked without a draft (a posted comment's loop
+ * control; a drag with comments off). It's page state, gone on reload:
+ * - Marking another range keeps Loop on, on the new one. A seek outside the range, or a version it doesn't fit, turns it off.
+ * - Looping never moves an open draft's time. A draft started while looping takes the looped range.
+ * - Posting keeps the loop going. × and Cancel drop the draft's range, and Loop with it; Escape clears any range.
  */
 export function VersionReview({
   trackId,
@@ -355,6 +362,9 @@ export function VersionReview({
   const [held, setHeld] = useState<CommentTimes>({ atMs: null, endMs: null });
   // "Play to where it ends…" shows once "+ End at" is tapped too close to the start, not before (#701 C7).
   const [endAtHint, setEndAtHint] = useState(false);
+  // Loop (#548): on or off, and a range marked without a draft, which comes before the draft's own.
+  const [looping, setLooping] = useState(false);
+  const [marked, setMarked] = useState<LoopRange | null>(null);
   useEffect(() => {
     player.setEvents({
       // An open draft keeps its time, but not past the end of a shorter version (PR #140 review). Only once the
@@ -362,6 +372,7 @@ export function VersionReview({
       onSwitched(id) {
         const end = versions.find((v) => v.id === id)?.duration_ms;
         if (typeof end === "number") setHeld((h) => postedTimes(h.atMs, h.endMs, end));
+        if (range && !fitsVersion(range, end ?? null)) clearLoop();
       },
     });
   });
@@ -370,6 +381,10 @@ export function VersionReview({
   const stranded = problem !== null && loaded !== version.id;
   const draft = stranded && typeof version.duration_ms === "number" ? postedTimes(held.atMs, held.endMs, version.duration_ms) : held;
   const draftAt = draft.atMs;
+  const draftRange = drafting && draft.atMs !== null && draft.endMs !== null ? { atMs: draft.atMs, endMs: draft.endMs } : null;
+  const range = marked ?? draftRange;
+  const loopOn = looping && range !== null;
+  const { jump, jumping } = useLoop(audio, loopOn ? range : null, stopLoop);
   const [body, setBody] = useState("");
   // A comment being written (#432, spike #609 mockup B): text in the draft, or its box focused. Play stops at the end of
   // the track instead of playing on, so the page never moves away from the draft.
@@ -380,8 +395,14 @@ export function VersionReview({
   // Stopped at the end for a comment: Play goes on with the next track, but not over unsent text, which a new track's
   // page would drop. With text, Play replays this track (RG, 2026-12-14).
   const goesOn = player.held !== null && body.trim() === "";
+  // A loop holds play in the track too: a range at its very end mustn't join the next one.
+  const loopOnRef = useRef(loopOn);
   useEffect(() => {
-    setHolding(() => bodyRef.current.trim() !== "" || (textRef.current !== null && document.activeElement === textRef.current));
+    loopOnRef.current = loopOn;
+    deck?.holdChanged();
+  }, [deck, loopOn]);
+  useEffect(() => {
+    setHolding(() => loopOnRef.current || bodyRef.current.trim() !== "" || (textRef.current !== null && document.activeElement === textRef.current));
     return () => setHolding(() => false);
   }, [setHolding]);
   // One name per reviewer, set once (#634): the field shows only until a name is saved (here or by Submit review, which
@@ -435,27 +456,102 @@ export function VersionReview({
     const onSeeking = () =>
       draftingRef.current &&
       !deck.restoring &&
+      !jumping() &&
       setHeld((h) => (h.endMs !== null ? h : { atMs: Math.floor(audio.currentTime * 1000), endMs: null }));
     audio.addEventListener("seeking", onSeeking);
     return () => audio.removeEventListener("seeking", onSeeking);
-  }, [audio, deck]);
+  }, [audio, deck, jumping]);
+
+  /** Turns Loop off. The range stays marked; the draft's, if it has one, is the one shown again. */
+  function stopLoop() {
+    setLooping(false);
+    if (draftRange) setMarked(null);
+  }
+
+  /** Turns Loop off and forgets a range marked without a draft. */
+  function clearLoop() {
+    setLooping(false);
+    setMarked(null);
+  }
+
+  /** Into the range before looping it: playback from outside would run on, or reach it only later. */
+  function enter(r: LoopRange) {
+    if (outsideRange(r, playheadMs())) jump(r.atMs);
+  }
+
+  function toggleLoop() {
+    if (!range) return;
+    if (loopOn) return stopLoop();
+    setLooping(true);
+    enter(range);
+  }
+
+  /** A range comment's loop control (#548): its range, from its start. Like its timecode, it never starts playback. */
+  function loopFor(c: CommentRow) {
+    if (c.at_ms === null || c.end_ms === null || c.deleted_at !== null || problem) return null;
+    const r = { atMs: c.at_ms, endMs: c.end_ms };
+    if (!fitsVersion(r, version.duration_ms)) return null;
+    const on = loopOn && range.atMs === r.atMs && range.endMs === r.endMs;
+    return {
+      on,
+      onToggle() {
+        if (on) return stopLoop();
+        setActiveId(c.id);
+        setMarked(r);
+        setLooping(true);
+        jump(r.atMs);
+      },
+    };
+  }
+
+  // Escape clears the range wherever focus is, except in a text field (the composer has its own) and while a menu,
+  // popover or dialog is open: that Escape is theirs.
+  const onEscape = useEffectEvent((e: KeyboardEvent) => {
+    if (e.key !== "Escape" || e.defaultPrevented || pending) return;
+    if (e.target instanceof Element && e.target.closest("textarea, select, input:not([type=range])")) return;
+    if (document.querySelector("dialog[open], [role=dialog], [role=menu], [role=listbox]")) return;
+    clearLoop();
+    if (!draftRange) return;
+    // The draft goes with its range, as Escape in the composer does, unless there's text to lose: that stays, on the whole mix.
+    if (body.trim() === "") reset();
+    else setHeld({ atMs: null, endMs: null });
+  });
+  const hasRange = range !== null;
+  useEffect(() => {
+    if (!hasRange) return;
+    const onKeyDown = (e: KeyboardEvent) => onEscape(e);
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [hasRange]);
 
   function startDraft() {
     if (draftingRef.current) return;
     draftingRef.current = true;
     setDrafting(true);
-    setHeld({ atMs: playheadMs(), endMs: null });
+    // Writing about what's looping: the draft is on that range (#548). Otherwise it starts at the playhead.
+    setHeld(loopOn ? range : { atMs: playheadMs(), endMs: null });
+    setMarked(null);
   }
 
   /**
    * A drag on the waveform (#139): the draft becomes that range (or a point at its start, under 1 s), opening the
    * composer if it was closed. With a mouse the text box takes focus; on touch it doesn't, so the keyboard doesn't
-   * jump up over the waveform mid-gesture.
+   * jump up over the waveform mid-gesture. With comments off it only marks the range, to loop (#548).
    */
   function dragRange(aMs: number, bMs: number, pointerType: string) {
+    const { atMs, endMs } = rangeFromDrag(aMs, bMs, version.duration_ms);
+    const r = endMs === null ? null : { atMs, endMs };
+    if (!r) setLooping(false);
+    else if (loopOn) enter(r);
+    if (commentsOff) {
+      setMarked(r);
+      if (!r) seek(atMs); // too short for a range: a click
+      return;
+    }
     draftingRef.current = true;
     setDrafting(true);
-    setHeld(rangeFromDrag(aMs, bMs, version.duration_ms));
+    setHeld({ atMs, endMs });
+    setMarked(null);
     setPillHot(false);
     if (pointerType !== "touch") textRef.current?.focus({ preventScroll: true });
   }
@@ -467,6 +563,7 @@ export function VersionReview({
     if (!canEndAt(held.atMs, end, version.duration_ms)) return setEndAtHint(true);
     setEndAtHint(false);
     setHeld((h) => ({ atMs: h.atMs, endMs: clampToDuration(end, version.duration_ms) }));
+    setMarked(null);
     textRef.current?.focus({ preventScroll: true });
   }
 
@@ -582,6 +679,9 @@ export function VersionReview({
           return;
         }
         setActiveId(r.comment.id);
+        // Still looping: the range stays marked without its draft, so the loop goes on.
+        const { at_ms, end_ms } = r.comment;
+        if (loopOnRef.current && at_ms !== null && end_ms !== null) setMarked((m) => m ?? { atMs: at_ms, endMs: end_ms });
         reset();
         setPosted(postedNotice(r.comment.at_ms, r.comment.end_ms));
         setPostedAt({ atMs: r.comment.at_ms, endMs: r.comment.end_ms });
@@ -812,6 +912,7 @@ export function VersionReview({
                 trailing={matchControl}
                 failed={message !== null}
                 onPlay={goesOn ? player.playOn : undefined}
+                loop={{ on: loopOn, range: range && formatCommentTime(range.atMs, range.endMs), onToggle: toggleLoop }}
               />
             }
             // The live meter (#191): everyone's, like the Stats panel (ADR 0010).
@@ -823,9 +924,10 @@ export function VersionReview({
             markers={markers}
             draftMs={drafting ? draftAt : null}
             draftEndMs={drafting ? draft.endMs : null}
+            range={range}
             draftHighlighted={pillHot}
-            // A drag marks a range (#139): not with comments off, nor on a version with no stored duration (ADR 0013).
-            onDragRange={commentsOff || version.duration_ms === null ? undefined : dragRange}
+            // A drag marks a range (#139, #548): not on a version with no stored duration (ADR 0013).
+            onDragRange={version.duration_ms === null ? undefined : dragRange}
             activeMarkerId={activeId}
             onMarkerClick={(id) => {
               const c = comments.find((x) => x.id === id);
@@ -929,6 +1031,7 @@ export function VersionReview({
                           aria-label={`Remove timestamp ${formatCommentTime(draftAt, draft.endMs)}`}
                           onClick={() => {
                             setHeld({ atMs: null, endMs: null });
+                            if (!marked) setLooping(false);
                             setPillHot(false);
                             textRef.current?.focus();
                           }}
@@ -969,6 +1072,7 @@ export function VersionReview({
                       post();
                     } else if (e.key === "Escape") {
                       e.preventDefault();
+                      clearLoop();
                       reset();
                       e.currentTarget.blur();
                     }
@@ -983,7 +1087,15 @@ export function VersionReview({
                   <Button type="submit" variant={postVariant} busy={pending} disabled={switching || body.trim() === ""}>
                     {pending ? "Posting…" : "Post comment"}
                   </Button>
-                  <Button variant="link" size="sm" onClick={reset} disabled={pending}>
+                  <Button
+                    variant="link"
+                    size="sm"
+                    onClick={() => {
+                      if (!marked) setLooping(false);
+                      reset();
+                    }}
+                    disabled={pending}
+                  >
                     Cancel
                   </Button>
                   <span className="ml-auto hidden text-xs text-subtle sm:inline">⌘/Ctrl+Enter to post</span>
@@ -1022,6 +1134,7 @@ export function VersionReview({
         onShowResolved={setShowResolved}
         activeId={activeId}
         onSelect={select}
+        loopFor={loopFor}
         onDeleted={removeComment}
       />
     </div>

@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type WaveSurfer from "wavesurfer.js";
 import { cx } from "@/components/ui";
 import { formatCommentTime, formatTimecode, rangeFromDrag } from "@/lib/comment-rules";
+import type { LoopRange } from "@/lib/loop-rules";
 import { barHeights } from "@/lib/loudness-rules";
 import { seekTo, skip, togglePlay, TimeReadout, useMediaTime } from "@/components/transport";
 import { onThemeChange } from "@/components/theme-events";
@@ -35,12 +36,14 @@ type Props = {
   markers?: Marker[];
   /** The draft comment's timestamp: a hollow pin on the rail and a dashed line through the bars. */
   draftMs?: number | null;
-  /** The draft's end, for a range (#139): the stretch shades between two dashed lines. */
+  /** The draft's end, for a range (#139). */
   draftEndMs?: number | null;
+  /** The marked range, shaded between two dashed lines: the draft's (#139), or one marked to loop (#548). */
+  range?: LoopRange | null;
   draftHighlighted?: boolean;
   /**
    * A drag on the waveform (#139 design): either way, from where it was pressed to where it was let go, raw (the
-   * caller applies the range rules). Without it a drag does nothing but seek where it ends (comments off).
+   * caller applies the range rules). Without it (no stored duration) a drag does nothing but seek where it ends.
    */
   onDragRange?: (aMs: number, bMs: number, pointerType: string) => void;
   activeMarkerId?: string | null;
@@ -128,6 +131,7 @@ export function WaveformPlayer({
   markers = [],
   draftMs = null,
   draftEndMs = null,
+  range = null,
   draftHighlighted = false,
   onDragRange,
   activeMarkerId = null,
@@ -302,6 +306,7 @@ export function WaveformPlayer({
   const live = drag && durationMs !== null ? rangeFromDrag(drag.aMs, drag.bMs, durationMs) : null;
   const shownAt = live ? live.atMs : draftMs;
   const shownEnd = live ? live.endMs : draftMs !== null ? draftEndMs : null;
+  const shaded = !live ? range : live.endMs !== null ? { atMs: live.atMs, endMs: live.endMs } : null;
 
   // On a phone the time sits in the well's corner (mockup 105-b); on desktop it's beside Play.
   const cornerTime = (
@@ -402,20 +407,20 @@ export function WaveformPlayer({
               aria-hidden="true"
               className="box-content h-20 w-full cursor-pointer rounded-control bg-surface-sunken py-2"
             />
-            {shownAt !== null && !failed && (
+            {shownAt !== null && shownEnd === null && !failed && (
               <div
                 aria-hidden="true"
                 className="pointer-events-none absolute inset-y-0 z-10 border-l border-dashed border-foreground"
                 style={{ left: pct(shownAt, durationMs) }}
               />
             )}
-            {/* A range (#139 R1): the stretch shaded in the accent, with a dashed line at its end too. */}
-            {shownAt !== null && shownEnd !== null && !failed && (
+            {/* A range (#139 R1): the stretch shaded in the accent, with a dashed line at each end. */}
+            {shaded && !failed && (
               <div
                 aria-hidden="true"
                 data-testid="draft-range"
-                className="pointer-events-none absolute inset-y-0 z-10 border-r border-dashed border-foreground bg-marker/15"
-                style={{ left: pct(shownAt, durationMs), width: `calc(${pct(shownEnd, durationMs)} - ${pct(shownAt, durationMs)})` }}
+                className="pointer-events-none absolute inset-y-0 z-10 border-x border-dashed border-foreground bg-marker/15"
+                style={{ left: pct(shaded.atMs, durationMs), width: `calc(${pct(shaded.endMs, durationMs)} - ${pct(shaded.atMs, durationMs)})` }}
               />
             )}
             {/* Over the draft line but only across the bars (inset-y-2): on the same time, the dashes still show
