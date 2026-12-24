@@ -340,3 +340,23 @@ test("a delivered track or version isn't deleted: the refusal links to the Deliv
   await expect(page).toHaveURL(`/projects/${projectId}/delivery`);
   await expect(page.getByRole("heading", { level: 1, name: "Delivery" })).toBeVisible();
 });
+
+test("tamper: another studio can't withdraw a delivery by deleting its project (#934)", async ({ page, browser }) => {
+  const { projectId, title } = await setUpReleased(page);
+  await projectMenu(page, "Delete project…");
+  const dialog = page.getByRole("dialog", { name: `Delete ${title}?` });
+  await dialog.getByLabel(/^Type .* to confirm$/).fill(title);
+  // Captured from the studio's dialog (never sent), then replayed.
+  const call = await captureAction(page, () => dialog.getByRole("button", { name: "Delete project" }).click());
+  const deliveryId = adminSql(`select id from public.deliveries where project_id = '${projectId}'`);
+  const other = await browser.newPage();
+  await signIn(other, DEV2);
+  expect(await replayAction(other.request, call, [{ projectId, deliveryId }])).toEqual({
+    ok: false,
+    error: "You can't delete this project. It may already be deleted.",
+  });
+  expect(adminSql(`select withdrawn_at is null from public.deliveries where id = '${deliveryId}'`)).toBe("t");
+  await other.close();
+  // Positive control: the studio's own session deletes with the same call.
+  expect(await replayAction(page.request, call, [{ projectId, deliveryId }])).toEqual({ ok: true, title });
+});
