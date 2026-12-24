@@ -191,7 +191,7 @@ test("tamper: the route refuses a file until the studio marks it paid, and to an
 
   // Positive control: the studio marks it paid (#94), and the same request signs, and is logged.
   await page.goto(projectUrl);
-  // Waiting for payment is a tag on the meta line, with a link in words beside it (#933). On a phone the header row wraps,
+  // The stage line says Waiting for payment, with the way to the Delivery page in words (#933, #229). On a phone the header row wraps,
   // nothing scrolls sideways, and the link and ⋯ show.
   const toDelivery = page.getByRole("link", { name: "Mark as paid or withdraw", exact: true });
   const size = page.viewportSize()!;

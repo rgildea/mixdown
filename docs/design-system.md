@@ -369,7 +369,7 @@ Where a control goes is decided by how often it's used, not by when it was added
   `artist · N tracks · N of M approved · Client: …`: the count only while some tracks are approved and some aren't, the
   client with the `StudioOnly` mark (lock + "Studio only", `text-xs subtle`). Nothing is said twice: a single's own status shows
   only when it adds to the stage (delivered for another version, an earlier version approved, or who approved when no
-  review card names them); on the right, in a row that wraps so ⋯ stays on screen at 320 px, **Share** (a `success` dot while a link
+  review card names them); on the right, in one row that the text beside it wraps around (two rows at 320 px, ⋯ always beside Add track, #933), **Share** (a `success` dot while a link
   is live, named "Share, link on", #463; only once the project has a track or a link is out, #534), "Release files" (until a
   delivery is out), "Add track" (once the project has a track) and the project's ⋯
   `Menu` (`secondary` trigger, "Project actions", #462). One of them is amber, the stage line's next step (#696,

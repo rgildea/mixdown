@@ -432,7 +432,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
             {/* PageHeader's layout, written out: the client line carries a Studio only tag. */}
             <ExtraFilesProvider projectId={project.id} projectTitle={project.title} listed={extras} delivered={delivery !== null}>
             <div className="flex items-end justify-between gap-4 max-sm:flex-col max-sm:items-start">
-              <div className="flex flex-col gap-1">
+              <div className="flex min-w-0 flex-col gap-1 wrap-break-word">
                 <Link href="/projects" className="text-sm text-subtle hover:text-foreground">
                   ← Projects
                 </Link>
@@ -458,8 +458,9 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
                       <StudioOnly />
                     </span>
                   )}
+                  {singleTitled && singleStatus && "\u2002"}
                   {singleTitled && singleStatus && (
-                    <span className="ml-2 inline-flex flex-wrap items-center gap-1.5 align-middle" data-testid="track-status">
+                    <span className="my-0.5 inline-flex flex-wrap items-center gap-1.5 align-middle" data-testid="track-status">
                       {singleStatus}
                     </span>
                   )}
@@ -470,8 +471,9 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
                 {extrasLine && <ExtraFilesLine text={extrasLine} />}
               </div>
               {/* Share (#463), Release files (#103), Add track; the rare actions are in the ⋯ menu (#462). One of them is amber,
-                  the project's next step (#696). The row wraps so ⋯ stays on screen at 320 px (#683). */}
-              <div className="flex flex-wrap gap-2">
+                  the project's next step (#696). The buttons keep one row and the text beside them wraps; at 320 px they take two, with ⋯
+                  beside Add track, never alone (#683, #933). */}
+              <div className="flex shrink-0 gap-2 max-sm:max-w-full max-sm:flex-wrap">
                 {/* An empty project has nothing to share (#534, review finding S10), unless a link is out already. */}
                 {(tracks.length > 0 || link !== null) && (
                 <ShareButton
@@ -506,6 +508,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
                   </ButtonLink>
                 )}
                 {/* An empty project's own empty state adds the first tracks (#534). */}
+                <div className="flex gap-2">
                 {tracks.length > 0 && <AddTracksButton />}
                 <ProjectMenu
                   projectId={project.id}
@@ -524,6 +527,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
                     activeLinkCount: link ? 1 : 0,
                   }}
                 />
+                </div>
               </div>
             </div>
             </ExtraFilesProvider>
