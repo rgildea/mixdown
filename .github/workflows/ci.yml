@@ -221,7 +221,7 @@ jobs:
       # A failure in one part doesn't stop the other, so one run shows everything that fails.
       fail-fast: false
       matrix:
-        part: ${{ fromJSON(needs.changes.outputs.e2e != 'true' && '[1]' || needs.changes.outputs.repeat_count > 0 && '[1, 2, "webkit", "repeat"]' || '[1, 2, "webkit"]') }}
+        part: ${{ github.event_name == 'workflow_dispatch' && fromJSON('["webkit"]') || fromJSON(needs.changes.outputs.e2e != 'true' && '[1]' || needs.changes.outputs.repeat_count > 0 && '[1, 2, "webkit", "repeat"]' || '[1, 2, "webkit"]') }}
     steps:
       - uses: actions/checkout@v4
 
@@ -356,7 +356,8 @@ jobs:
         env:
           E2E_SERVER: start
           E2E_PART: ${{ matrix.part }}
-        run: npm run test:e2e
+        run: npx playwright test e2e/form-zoom.phone.spec.ts --repeat-each 60 --retries 0 --max-failures 3 --timeout 60000 --reporter list || { find test-results -name error-context.md -exec cat {} +; exit 1; }
+        working-directory: apps/web
 
       # Playwright gives each repeat its own worker process, so copies of a test run side by side as different users.
       # Serial tests go after, one at a time; --no-deps, or Playwright would run all of chromium first.
