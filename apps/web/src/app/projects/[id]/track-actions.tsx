@@ -51,7 +51,7 @@ export function useTrackActions({
   row?: { rename: () => void; moves: MenuItem[] },
 ) {
   // The upload itself lives in the project layout (track-uploads.tsx): this row remounts with the player.
-  const { phase, file, deliversFor, floor, queued, fileName, removing, send, cancel, stop } = useTrackUpload(trackId);
+  const { phase, file, deliversFor, floor, queued, fileName, removing, arriving, send, cancel, stop } = useTrackUpload(trackId, nextVersion);
   // Waiting its turn in the shared queue (#338, #365) counts as busy: its upload is already on the way.
   const busy = isBusy(phase) || queued === true;
   const deleteRef = useRef<DeleteTrackHandle>(null);
@@ -100,8 +100,9 @@ export function useTrackActions({
 
   // Cancel (#344, mockup A): a new track from a dropped file goes with its upload ("Cancel", or "Remove track" once it
   // failed); an existing track's next version just stops ("Cancel upload"), except while it's being saved.
+  // Once saved, there's nothing left to cancel (#950).
   const isNew = fileName !== undefined;
-  const cancelLabel = removing
+  const cancelLabel = removing || arriving
     ? null
     : isNew
       ? busy
@@ -172,7 +173,7 @@ export function useTrackActions({
     </>
   );
 
-  return { uploadButton, uploadIconButton, menu, status, hidden, busy, label, next };
+  return { uploadButton, uploadIconButton, menu, status, hidden, busy, fileName, label, next };
 }
 
 /** A single's actions, in its player's header (#246): Upload and ⋯, with the upload's progress on its own line. */

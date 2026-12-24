@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { requestMagicLink, signIn } from "./mailpit";
 import { adminAddTrack, adminCreateTrack } from "./tamper";
 import { DEV, DEV2 } from "./users";
-import { addTrack as addTrackOnPage, newProject, openAddTrack, openAddTracks, projectPathOf, startTrack, TRACK_URL, trackIdOf, untilNextSigningSecond, uploadNextVersion } from "./projects";
+import { addTrack as addTrackOnPage, newProject, openAddTrack, openAddTracks, openNewProject, projectPathOf, startTrack, TRACK_URL, trackIdOf, untilNextSigningSecond, uploadNextVersion } from "./projects";
 import { heard, heardPlaying } from "./heard";
 
 // The studio's project page around one player (#246, mockup A): the selected track plays on top, the track sheet sits
@@ -373,6 +373,65 @@ test("a new track's first upload shows in its player slot, never 'No mix uploade
   release();
   await expect(slot.getByTestId("playback-tag")).toBeVisible({ timeout: 30_000 });
   await page.unroute("http://127.0.0.1:55340/**");
+});
+
+test("a finished first upload leads straight from 'Finishing…' to the player, never to 'No mix' (#950)", async ({ page }) => {
+  test.slow(); // two uploads, each held at the PUT and at the page's refresh
+  const stamp = Date.now();
+  await signIn(page, DEV);
+
+  // Every upload waits until it's let go; from then on the project page's refresh takes a second longer.
+  let letGo!: () => void;
+  let held!: Promise<void>;
+  let slow = false;
+  const hold = () => {
+    slow = false;
+    held = new Promise((r) => (letGo = r));
+  };
+  await page.route("http://127.0.0.1:55340/**", async (route) => {
+    if (route.request().method() === "PUT") await held;
+    await route.continue();
+  });
+  await page.route(/\/projects\/[0-9a-f-]{36}\?/, async (route) => {
+    if (slow && route.request().method() === "GET") await new Promise((r) => setTimeout(r, 1_000));
+    await route.continue();
+  });
+
+  /** Lets the upload go and names what each frame showed, from uploading to the player. */
+  async function shownUntilPlayer() {
+    await expect(versionRegion(page)).toContainText("Uploading the first mix", { timeout: 15_000 });
+    const shown = page.evaluate(
+      () =>
+        new Promise<string[]>((resolve) => {
+          const seen: string[] = [];
+          const tick = () => {
+            const text = document.querySelector("main")!.textContent!;
+            const player = document.querySelector("[data-testid=playback-tag]") !== null;
+            const now = /No mix (uploaded )?yet/.test(text) ? "no mix" : player ? "player" : text.includes("Finishing…") ? "finishing" : "uploading";
+            if (seen.at(-1) !== now) seen.push(now);
+            if (player) resolve(seen);
+            else requestAnimationFrame(tick);
+          };
+          tick();
+        }),
+    );
+    slow = true;
+    letGo();
+    return shown;
+  }
+
+  hold();
+  const dialog = await openNewProject(page);
+  await dialog.getByTestId("add-files-input").setInputFiles({ name: "first.wav", mimeType: "audio/wav", buffer: wav(1) });
+  await dialog.getByLabel("Title", { exact: true }).fill(`Straight ${stamp}`);
+  await dialog.getByRole("button", { name: "Create project" }).click();
+  await expect(page).toHaveURL(TRACK_URL);
+  expect(await shownUntilPlayer()).toEqual(["uploading", "finishing", "player"]);
+
+  // Add tracks: the new track's row in the sheet too.
+  hold();
+  await startTrack(page, `Second ${stamp}`, { name: "second.wav", mimeType: "audio/wav", buffer: wav(1) });
+  expect(await shownUntilPlayer()).toEqual(["uploading", "finishing", "player"]);
 });
 
 test("an empty project is its drop zone: one action, one sentence, no Share yet (#534, S10)", async ({ page }) => {
