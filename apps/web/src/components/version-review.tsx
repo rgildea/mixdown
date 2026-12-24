@@ -505,11 +505,11 @@ export function VersionReview({
   }
 
   // Escape clears the range wherever focus is, except in a text field (the composer has its own) and while a menu,
-  // popover or dialog is open: that Escape is theirs.
+  // popover, tooltip or dialog is open: that Escape is theirs.
   const onEscape = useEffectEvent((e: KeyboardEvent) => {
     if (e.key !== "Escape" || e.defaultPrevented || pending) return;
     if (e.target instanceof Element && e.target.closest("textarea, select, input:not([type=range])")) return;
-    if (document.querySelector("dialog[open], [role=dialog], [role=menu], [role=listbox]")) return;
+    if (document.querySelector("dialog[open], [role=dialog], [role=menu], [role=listbox], [role=tooltip]:not([hidden])")) return;
     clearLoop();
     if (!draftRange) return;
     // The draft goes with its range, as Escape in the composer does, unless there's text to lose: that stays, on the whole mix.

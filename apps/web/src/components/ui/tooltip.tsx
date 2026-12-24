@@ -51,7 +51,9 @@ export function Tooltip({
     };
     // Esc closes it wherever focus is (WCAG 1.4.13: dismissable without moving the pointer or focus).
     const esc = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
+      if (e.key !== "Escape") return;
+      e.preventDefault(); // used up here: it doesn't also clear a marked range (#548) or close a dialog
+      setOpen(false);
     };
     document.addEventListener("pointerdown", away);
     document.addEventListener("keydown", esc);

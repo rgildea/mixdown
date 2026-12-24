@@ -1,7 +1,7 @@
 import "client-only";
 import { useCallback, useEffect, useRef } from "react";
 import type { DeckMedia } from "@/components/decoded-media";
-import { atLoopEnd, outsideRange, type LoopRange } from "@/lib/loop-rules";
+import { atLoopEnd, LOOP_EDGE_MS, outsideRange, type LoopRange } from "@/lib/loop-rules";
 
 /**
  * Loops `range` on the audible element while it isn't null (#548): each time playback reaches its end it goes back to
@@ -13,7 +13,9 @@ import { atLoopEnd, outsideRange, type LoopRange } from "@/lib/loop-rules";
  * `jump` is the loop's own seek, and `jumping` says one is under way, so a wrap never moves a draft comment's time.
  */
 export function useLoop(audio: DeckMedia | null, range: LoopRange | null, onLeave: () => void) {
-  const own = useRef(false);
+  // Where the loop's own seek is going, while it's under way. `early`: asked before the audio loaded anything, so its
+  // events come only once it loads (an iPhone, before the first Play), and a seek made since may have replaced it.
+  const own = useRef<{ ms: number; early: boolean } | null>(null);
   const leave = useRef(onLeave);
   useEffect(() => {
     leave.current = onLeave;
@@ -22,18 +24,22 @@ export function useLoop(audio: DeckMedia | null, range: LoopRange | null, onLeav
   const jump = useCallback(
     (ms: number) => {
       if (!audio) return;
-      own.current = true;
+      own.current = { ms, early: audio.readyState === 0 };
       audio.currentTime = ms / 1000;
     },
     [audio],
   );
-  const jumping = useCallback(() => own.current, []);
+  const jumping = useCallback(() => {
+    const o = own.current;
+    if (!o || !audio) return false;
+    return !o.early || Math.abs(audio.currentTime * 1000 - o.ms) <= LOOP_EDGE_MS;
+  }, [audio]);
 
   // The loop's own seek is over once it lands. Another element (a version switch) never fires the last one's "seeked".
   useEffect(() => {
-    own.current = false;
+    own.current = null;
     if (!audio) return;
-    const landed = () => void (own.current = false);
+    const landed = () => void (own.current = null);
     audio.addEventListener("seeked", landed);
     return () => audio.removeEventListener("seeked", landed);
   }, [audio]);
@@ -50,7 +56,7 @@ export function useLoop(audio: DeckMedia | null, range: LoopRange | null, onLeav
     let mine = false;
     const onSeeking = () => {
       seeking = true;
-      mine = own.current;
+      mine = jumping();
     };
     const onSeeked = () => {
       seeking = false;
@@ -82,7 +88,7 @@ export function useLoop(audio: DeckMedia | null, range: LoopRange | null, onLeav
       audio.removeEventListener("timeupdate", check);
       audio.removeEventListener("ended", onEnded);
     };
-  }, [audio, atMs, endMs, jump]);
+  }, [audio, atMs, endMs, jump, jumping]);
 
   return { jump, jumping };
 }
