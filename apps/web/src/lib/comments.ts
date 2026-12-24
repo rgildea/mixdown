@@ -2,6 +2,7 @@ import "server-only";
 import type { User } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import { COMMENT_COLUMNS, type Commenter, type CommentRow } from "@/lib/comment-rules";
+import { assignAvatars, type Avatar } from "@/lib/avatar-rules";
 import { getProfileName } from "@/lib/profile";
 
 /** Rows asked for per request. PostgREST cuts every response at `max_rows` (1000 locally and on hosted), maybe fewer. */
@@ -40,6 +41,33 @@ export async function getTrackComments(trackId: string): Promise<Record<string, 
     }
   }
   return byVersion;
+}
+
+/**
+ * Every commenter's avatar in a project (#741), from all its tracks' comments, oldest first, so a person has the same one
+ * on each track. RLS lets the studio and a client read the same comments, so both see the same avatars. Read in pages, as
+ * `getTrackComments` is.
+ */
+export async function getProjectAvatars(trackIds: readonly string[]): Promise<Record<string, Avatar>> {
+  const supabase = await createClient();
+  const authors: { author_user_id: string | null; author_name: string }[] = [];
+  let total: number | null = null;
+  for (let from = 0; total === null || from < total; ) {
+    const { data, error, count } = await supabase
+      .from("comments")
+      .select("author_user_id, author_name", from === 0 ? { count: "exact" } : undefined)
+      .in("track_id", trackIds)
+      .is("deleted_at", null)
+      .order("created_at", { ascending: true })
+      .order("id", { ascending: true })
+      .range(from, from + PAGE - 1);
+    if (error) throw error;
+    total ??= count ?? 0;
+    if (!data.length) break; // fewer rows than counted: some were deleted meanwhile
+    from += data.length;
+    authors.push(...data);
+  }
+  return assignAvatars(authors);
 }
 
 export async function getCommenter(user: User | null): Promise<Commenter> {

@@ -11,7 +11,7 @@ import { getSessionUser } from "@/lib/auth";
 import { presignPlayback } from "@/lib/r2";
 import { VersionCard } from "@/components/version-card";
 import { ProjectPlayer, type NextTrack } from "@/components/project-player";
-import { getCommenter, getCurrentVersionCommentCounts, getTrackComments } from "@/lib/comments";
+import { getCommenter, getCurrentVersionCommentCounts, getProjectAvatars, getTrackComments } from "@/lib/comments";
 import { StudioSheet } from "./studio-sheet";
 import { TrackTitle } from "./track-title";
 import { ManageVersionsDialog } from "./manage-versions";
@@ -310,9 +310,10 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
   })();
   // When the URL below is signed (#432): the deck re-signs it once stale, even on a page restored by Back.
   const signedAt = new Date().getTime();
-  const [audioUrl, trackComments, user] = await Promise.all([
+  const [audioUrl, trackComments, avatars, user] = await Promise.all([
     version ? presignPlayback(playbackObjectKey(version)) : null,
     track && version ? getTrackComments(track.id) : {},
+    track && version ? getProjectAvatars(tracks.map((t) => t.id)) : {},
     getSessionUser(),
   ]);
   // Tracks a recorded review can cover (#178): those with a current version.
@@ -596,6 +597,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
                 currentVersionId={current?.id ?? version.id}
                 canSetCurrent={true}
                 comments={trackComments}
+                avatars={avatars}
                 commenter={await getCommenter(user)}
                 postVariant="secondary"
                 between={sheet}
