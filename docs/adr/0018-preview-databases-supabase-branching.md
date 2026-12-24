@@ -1,6 +1,6 @@
 # 0018. A preview database for every PR with Supabase Branching; `mixdown-dev` is production at mixdown.audio
 
-- Status: Accepted
+- Status: Accepted ("Ryan's account on every preview" amendment, #757, **Proposed** 2026-12-24)
 - Date: 2026-11-24
 - Decided by: Ryan (Supabase Branching, keep `mixdown-dev` as production, 2026-11-23; own preview domain and
   production on `mixdown.audio`, 2026-11-24). Amends ADRs 0003, 0006 and 0009.
@@ -62,6 +62,55 @@ project.**
   its first deployment: since `main`'s tip, fetched from GitHub) is one no deployment reads: docs, notes, skills, CI,
   tests and scripts. Migrations and anything else build, and so does any failure to tell.
 
+## Ryan's account on every preview (Proposed 2026-12-24, #757)
+A new preview database has no users, so testing a PR meant copying that branch's service-role key and running the
+invite script. Previews went unused because of it. Proposed:
+
+1. **The branch invites Ryan by itself.** `config.toml` declares a Vault secret,
+   `[db.vault] preview_invite_email = "env(PREVIEW_INVITE_EMAIL)"`. Supabase saves it to a new branch before the
+   migrations, and seeds after them. `seed.sql` reads it, then allowlists the address (`invite_user`) and creates the
+   account in the same step, so ADR 0004's rule holds: never an invited address without an account.
+2. **The address is committed encrypted.** It lives in `supabase/.env.preview`, encrypted with dotenvx, the way
+   Supabase documents. Ryan creates it and stores its decryption key on the Supabase project once. The repo holds no
+   plain address, and `.env.keys` is never committed.
+3. **The account is one plain insert into `auth.users`.** `seed.sql` avoided this as brittle across Supabase versions.
+   Accepted here because only throwaway databases run it, and a test on CI signs that account in, so a
+   Supabase change that breaks it shows there. An invite with no account isn't enough: the login form never creates
+   accounts.
+4. **No secret means no account, and the seed says so in its log.** The seed can't tell a branch from the local stack
+   or CI, where the secret is never set, so it can't fail only on branches. A branch with a missing secret refuses the
+   sign-in; it never lets anyone else in.
+5. **Production gets no invite**, because it never runs `seed.sql`. Supabase's docs don't say whether Deploy to
+   production also saves `[db.vault]` secrets. If it does, the most that reaches production is an unused Vault entry
+   that nothing there reads. Checked on production after the merge.
+6. **The limit on preview databases goes from 3 to 4; the cap on open PRs stays 3.** At 3, Supabase has only ever run
+   2 PRs' databases at once, and refused 4 of Sprint 20's 18 PRs, two of them with migrations. At 4, all three open
+   PRs should get one.
+
+**What it costs.** Points 1 to 5 add nothing. For point 6, each database is $0.01344 an hour, about $0.32 a day while
+its PR is open:
+
+| | Databases at once | Most per day | Most per 730-hour month, if always full |
+|---|---|---|---|
+| Limit 3 (today) | 2 | $0.65 | $19.62 |
+| Limit 4 (proposed) | 3 | $0.97 | $29.43 |
+
+So the increase is at most $9.81 a month, on top of the $25 Pro plan, and only while a third PR is open. Pro's compute
+credits and spend cap don't cover branches ([Supabase](https://supabase.com/docs/guides/platform/manage-your-usage/branching),
+read 2026-12-24).
+
+**Checked on the local stack (2026-12-24):** with the secret set, the seed created the invite and the account, a
+magic link signed it in, and `/signup` with that address was refused (`user_already_exists`). With it unset, no secret
+was saved. **Not yet checked:** that a hosted branch decrypts `.env.preview` and allows the insert. This PR's own
+preview proves it after Ryan's one-time setup, before the merge.
+
+**Alternatives:**
+- *A GitHub Actions step that invites through the branch's API:* the fallback if a hosted branch fails the check above.
+  It costs $0 (the repo is public), but needs a Supabase access token in GitHub, which reaches far more than one branch.
+- *A shared test account with a password in `seed.sql`:* no secret to set up, but the app has no password sign-in, and
+  the password would be public.
+- *Keep the limit at 3 and cap open PRs at 2:* $0 more, but one fewer story can be in flight.
+
 ## Alternatives considered
 - **Separate `mixdown-prod` project (ADR 0006's plan):** a clean production with no test songs, but $10/month more
   compute while `mixdown-dev` exists, an hour of re-setup (R2 bucket, CORS, auth settings, SMTP, templates, invites,
@@ -120,3 +169,4 @@ project.**
 | 2026-12-15 | Pointers: the rules now live in `supabase/AGENTS.md` and the start-story skill. | #708: rules moved out of the root AGENTS.md (#707). |
 | 2026-12-16 | The build skip also covers a branch's first deployment (compared with `main`) and changes to tests, CI, skills, notes and scripts, not only docs. | Build CPU minutes were nearly all of the Vercel bill; about 30% of builds changed no app code (#742). |
 | 2026-12-20 | Audio consequence: previews get their own bucket `mixdown-preview` and a token scoped to it, with a 30-day expiry, instead of production's bucket and read-write token. | #209: unmerged preview code could reach production audio before engineers are invited. PR #823 |
+| 2026-12-24 | Proposed: every preview database starts with Ryan's account, from an encrypted address (`supabase/.env.preview`) that `seed.sql` reads; the preview database limit goes from 3 to 4. | #757: the invite step kept previews unused, and the limit refused 4 of Sprint 20's 18 PRs a database. |
