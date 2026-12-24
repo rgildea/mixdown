@@ -133,18 +133,18 @@ test("a client, another studio and a cross-origin request can't rename a track",
   await ctx2.close();
 });
 
-test("a single named like its project shows the title once, its status on the meta line, Rename in its ⋯ menu (#466)", async ({ page }) => {
+test("a single named like its project shows the title once, its stage under it, Rename in its ⋯ menu (#466)", async ({ page }) => {
   await signIn(page, DEV);
   const title = `Slow burn ${Date.now()}`;
   const path = await newProject(page, title);
   await expect(page).toHaveURL(path);
   await addTrack(page, title, { name: "slow burn.wav", mimeType: "audio/wav", buffer: wav(4) });
 
-  // The title once: the project's heading, no track heading row and no pencil; the status joins the meta line.
+  // The title once: the project's heading, no track heading row and no pencil; the project's stage says its status (#229).
   await expect(page.getByRole("heading", { name: title })).toHaveCount(1);
   await expect(page.getByRole("button", { name: `Rename ${title}` })).toHaveCount(0);
-  const meta = page.getByRole("heading", { level: 1, name: title }).locator("xpath=following-sibling::p[1]");
-  await expect(meta.getByTestId("track-status")).toHaveText("In review");
+  await expect(page.getByTestId("stage-line")).toHaveText("DraftYour turn: share it with your client.");
+  await expect(page.getByTestId("track-status")).toHaveCount(0);
 
   // Rename from the player's ⋯ menu: the track now differs from the project, so its heading row comes back.
   await page.getByRole("button", { name: `Actions for ${title}` }).click();

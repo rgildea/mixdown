@@ -112,6 +112,11 @@ There are no other studio or client pages: the old `/songs/*` and `/listen/*` ad
   `record_review_for_client()` share one writer, `private.write_review()` (ADR 0023, #373). Approval status is
   computed when the page reads it (`project_review_status()`), never stored (#374).
   [Diagram](database.md#submitting-a-review).
+- **Stage and turn (#229):** a project's stage (Draft, In review, Changes requested, Approved, Waiting for payment,
+  Delivered) and whose turn it is come from one rule, `projectStage` in `lib/stage-rules.ts`, fed with the review counts,
+  whether the link is live, and the active delivery. The Projects list reads every project's counts in one call
+  (`project_progress()`); the project page uses the per-track statuses it already has. Only a sent review moves the turn,
+  never a comment. Design: [`specs/920-whose-turn`](specs/920-whose-turn/README.md).
 - **Email:** triggers (a client comment, a review, a new version, a release or marking it paid) write `private.email_outbox`; pg_cron calls `/api/email/drain` every minute;
   `email_claim_batch()` decides who gets what; the app renders and sends. A client gets new-version emails only if they
   gave an address on the review link (#262), kept on their grant (`project_access.notify_email`); the same address gets

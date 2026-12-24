@@ -1,6 +1,6 @@
 // Project rules (ADR 0017, #199).
 import { expect, test } from "@playwright/test";
-import { REORDER_STALE, clientLinkPhrase, headerAction, lastUpdated, listStatus, moveItem, neighbourTracks, pageTitle, parseArchive, parseProjectDetails, parseTrackOrder, reorderTracksOutcome, parseTitle, pickStudioTrack, pickTrack, relativeAge, sortTracks, trackHref, trackCount, trackNumber } from "../src/lib/project-rules";
+import { REORDER_STALE, clientLinkPhrase, headerAction, moveItem, neighbourTracks, pageTitle, parseArchive, parseProjectDetails, parseTrackOrder, reorderTracksOutcome, parseTitle, pickStudioTrack, pickTrack, relativeAge, sortTracks, trackHref, trackCount, trackNumber } from "../src/lib/project-rules";
 
 test("parseTitle: 1–200 characters once trimmed", () => {
   expect(parseTitle("  Night drive ")).toEqual({ ok: true, value: "Night drive" });
@@ -73,13 +73,6 @@ test("trackCount", () => {
   expect(trackCount(4)).toBe("4 tracks");
 });
 
-test("lastUpdated: the newest of the project and its tracks", () => {
-  const p = { created_at: "2026-11-20T10:00:00Z" };
-  expect(lastUpdated(p, [])).toBe(p.created_at);
-  expect(lastUpdated(p, [{ created_at: "2026-11-19T10:00:00Z" }])).toBe(p.created_at);
-  expect(lastUpdated(p, [{ created_at: "2026-11-21T10:00:00Z" }, { created_at: "2026-11-22T10:00:00Z" }])).toBe("2026-11-22T10:00:00Z");
-});
-
 test("relativeAge: minutes, hours and days for the last week, then null for the date", () => {
   const now = Date.parse("2026-12-17T12:00:00Z");
   const ago = (ms: number) => relativeAge(new Date(now - ms).toISOString(), now);
@@ -93,15 +86,6 @@ test("relativeAge: minutes, hours and days for the last week, then null for the 
   expect(ago(24 * 3_600_000)).toBe("1 d ago");
   expect(ago(7 * 86_400_000 - 1)).toBe("6 d ago");
   expect(ago(7 * 86_400_000)).toBeNull();
-});
-
-test("listStatus: an active delivery wins over the review status", () => {
-  const changes = { kind: "changes" } as const;
-  expect(listStatus(changes, null)).toEqual(changes);
-  expect(listStatus({ kind: "none" }, null)).toEqual({ kind: "none" });
-  expect(listStatus(changes, { payment: "free", paid_at: null })).toEqual({ kind: "released" });
-  expect(listStatus(changes, { payment: "required", paid_at: null })).toEqual({ kind: "payment" });
-  expect(listStatus({ kind: "approved" }, { payment: "required", paid_at: "2026-12-17T12:00:00Z" })).toEqual({ kind: "released" });
 });
 
 test("deleteProjectOutcome: database error, no row, deleted", async () => {
@@ -148,6 +132,9 @@ test("pickStudioTrack: ?track=<id> selects any track of the project, even one wi
   expect(pickStudioTrack(t, " a")).toBe(1); // exact id only
   expect(pickStudioTrack([{ id: "a", playable: false }, { id: "b", playable: false }], undefined)).toBe(0); // nothing playable: track 1
   expect(pickStudioTrack([], "a")).toBe(-1);
+  const all = t.map((x) => ({ ...x, playable: true }));
+  expect(pickStudioTrack(all, undefined, "c")).toBe(2); // the track the next step is on (#229)
+  expect(pickStudioTrack(all, "b", "c")).toBe(1); // a named track still wins
 });
 
 test("trackHref: the project page with a track selected, keeping ?v and ?t", () => {
@@ -236,7 +223,7 @@ test("pageTitle: the page, then its project, then the app (#686)", () => {
 });
 
 test("headerAction: amber follows the project's next step (#696)", () => {
-  const p = { tracks: 2, mixes: 2, liveLink: true, allApproved: false, released: false };
+  const p = { tracks: 2, mixes: 2, liveLink: true, stage: "review" } as const;
   // No tracks: Add track, whatever else is true.
   expect(headerAction({ ...p, tracks: 0, mixes: 0, liveLink: false })).toBe("add-track");
   expect(headerAction({ ...p, tracks: 0, mixes: 0 })).toBe("add-track");
@@ -245,15 +232,13 @@ test("headerAction: amber follows the project's next step (#696)", () => {
   expect(headerAction({ ...p, mixes: 0 })).toBeNull();
   // One mix is enough for Share.
   expect(headerAction({ ...p, mixes: 1, liveLink: false })).toBe("share");
-  // Tracks but no live link (none, or a closed one): Share, even with every track approved (a recorded review, #178).
-  expect(headerAction({ ...p, liveLink: false })).toBe("share");
-  expect(headerAction({ ...p, liveLink: false, allApproved: true })).toBe("share");
-  // Released, then the link revoked or closed: Share again, since clients collect released files through the link.
-  expect(headerAction({ ...p, liveLink: false, allApproved: true, released: true })).toBe("share");
-  // A live link, every track approved, nothing released: Release files.
-  expect(headerAction({ ...p, allApproved: true })).toBe("release");
-  // Otherwise none: in review, or already released.
-  expect(headerAction(p)).toBeNull();
-  expect(headerAction({ ...p, allApproved: true, released: true })).toBeNull();
-  expect(headerAction({ ...p, released: true })).toBeNull();
+  // A mix but no live link (none, or a closed one): Share.
+  expect(headerAction({ ...p, liveLink: false, stage: "draft" })).toBe("share");
+  // Every track approved, nothing released: Release files, as the stage line says, link or not (a recorded review, #178).
+  expect(headerAction({ ...p, stage: "approved" })).toBe("release");
+  expect(headerAction({ ...p, liveLink: false, stage: "approved" })).toBe("release");
+  // Released, then no live link: Share, since clients collect released files through the link.
+  expect(headerAction({ ...p, liveLink: false, stage: "delivered" })).toBe("share");
+  // Otherwise none: in review, changes requested (each track has its Upload), or already released.
+  for (const stage of ["review", "changes", "payment", "delivered"] as const) expect(headerAction({ ...p, stage })).toBeNull();
 });

@@ -46,6 +46,8 @@ export type StudioSheetTrack = {
   resolvedComments: number;
   /** The review status cell (#93), rendered on the server. */
   status: ReactNode;
+  /** Its current version is approved (a change request beside it then names no next step, #229). */
+  approved: boolean;
   /** Open change requests on the current version (#93): who asked; the open comments say what (#292). */
   requests: readonly { name: string; recorder?: string | null }[];
   /** The latest withdrawn approval of the current version (#235): a line under the version and length line (#621). */
@@ -466,6 +468,7 @@ function TrackRow({
               requests={t.requests}
               open={t.openComments}
               resolved={t.resolvedComments}
+              approved={t.approved}
             />
           </td>
         </tr>
