@@ -120,8 +120,11 @@ const filters: [string, Issue[]][] = [
 // CI times (#841). One attempt of a CI run counts when it ran all of E2E and wasn't cancelled. Its time is what a PR
 // waits: from its first job's start to its last job's end. Up to Sprint 18 that was one job; since #766 E2E runs in two
 // parallel jobs between two short ones. A re-run of only one part isn't a full run, so it isn't in the table, but a test
-// that flaked in it is still listed.
+// that flaked in it is still listed. Since #914 a third job repeats a PR's new and changed tests. It shares the parts'
+// steps but skips "E2E", so it's left out by name; any other new job with that step stops the script.
 const SLOW_MIN = 10;
+const E2E_JOBS = ["Checks, build, pgTAP and E2E", "Checks, pgTAP and E2E part 1", "E2E part 2"];
+const OTHER_JOBS = ["Full-size preview encodes", "Repeat new and changed E2E tests"];
 type Attempt = { full: boolean; green: boolean; minutes: number; flaky: string[]; url: string };
 
 const execGh = promisify(execFile);
@@ -159,7 +162,9 @@ async function attemptsOf(run: Run): Promise<Attempt[]> {
   const out: Attempt[] = [];
   const seen = new Set<string>();
   for (let attempt = 1; attempt <= run.run_attempt; attempt++) {
-    const listed = jobs.filter((j) => j.run_attempt === attempt && j.name !== "Full-size preview encodes");
+    const listed = jobs.filter((j) => j.run_attempt === attempt && !OTHER_JOBS.includes(j.name));
+    const unknown = listed.find((j) => j.steps.some((s) => s.name === "E2E") && !E2E_JOBS.includes(j.name));
+    if (unknown) throw new Error(`${run.html_url}: "${unknown.name}" has an E2E step; add it to E2E_JOBS or OTHER_JOBS`);
     // A re-run lists the jobs it didn't run again too, with their first start time.
     const key = (j: Job) => `${j.name} ${j.head_sha} ${j.started_at}`;
     const fresh = listed.filter((j) => !seen.has(key(j)));

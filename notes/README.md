@@ -52,6 +52,7 @@ A story note is a few lines. No client names or details of unreleased music: ini
 | [Sprint 17](s17/README.md) Build the review fixes | Dec 18 | UI/UX review and accessibility fixes built, review-flow bugs fixed, flake-once rule; 30 issues closed, 14 unplanned |
 | [Sprint 18](s18/README.md) Open the door | Dec 21 | Invite email, beta Terms, home page, comment replies, Sentry, audio backup, runbook and a clean production; 36 issues closed, the most yet |
 | [Sprint 19](s19/README.md) First project, moving feedback, steadier CI | Dec 23 | New project after the first sign-in, a busy bar and a loading line, two player bugs found through flaky tests, one shared Dialog; CI back to 7.6 min; 25 issues closed |
+| [Sprint 20](s20/README.md) Know the client has looked | Dec 24 | The whole path walked on production, each project's stage and whose turn it is, link opened and "I've paid", loop a range; no flaky runs; 18 issues closed |
 
 ## What the AI got wrong, and the rule each taught
 Grouped by kind, from Week 1 on. From Sprint 16 a repeated mistake becomes a test or check first. Each rule now lives in `AGENTS.md`, the skills in `.claude/skills/` or `docs/plan.md`;
@@ -70,7 +71,7 @@ Grouped by kind, from Week 1 on. From Sprint 16 a repeated mistake becomes a tes
 - **Only tested in Chromium.** Blur-to-close on iPhone (#280), FLAC with ID3 in Firefox (#318), iPhone zoom on
   inputs (#324), a menu clipped on the last row (#282). Rule: `ryan:checks` lists real-device checks; tests cover every
   row, not the first. Again in Sprint 19: six PRs said they weren't tried in Safari and no story carried the label. Check: dialog
-  and focus tests in WebKit (#916).
+  and focus tests in WebKit (#916). Again in Sprint 20, with #916 still on Later; it's in Sprint 21.
 - **Design after the build.** #87 shipped a segmented row where I pictured a dropdown (#142); #365 reached a sprint
   without its mockup; #399 offered a filler option drawn to lose. Rule: approved mockup first, only materially
   different options (habit 3).
@@ -123,3 +124,5 @@ Grouped by kind, from Week 1 on. From Sprint 16 a repeated mistake becomes a tes
 - **Tests that arrive flaky.** Three of Sprint 19's five flaky tests were written that sprint: one compared two clocks as if
   they were one (#899), one listened for the file picker too late (#889). CI's retry kept both
   runs green, and #899 reached `main`. Check: CI runs each new or changed E2E test ten times (#914).
+- **A change that breaks what reads it.** The repeat job (#914) made the sprint counts drop every CI run that included it,
+  and the smaller number looked plausible. Check: the counts script stops on a test job it doesn't know.
