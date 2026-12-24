@@ -184,18 +184,18 @@ test("another workspace and a cross-origin request can't edit or delete a projec
   const page2 = await other.newPage();
   await signIn(page2, DEV2);
   expect(await answer(page2, edit, { projectId, title: "Hijacked" })).toBe("You can't edit this project.");
-  expect(await answer(page2, remove, { projectId })).toBe("You can't delete this project. It may already be deleted.");
+  expect(await answer(page2, remove, { projectId, deliveryId: null })).toBe("You can't delete this project. It may already be deleted.");
   await other.close();
 
   await expectOriginRefused(page.request, edit, [{ projectId, title: "Hijacked" }]);
-  await expectOriginRefused(page.request, remove, [{ projectId }]);
+  await expectOriginRefused(page.request, remove, [{ projectId, deliveryId: null }]);
   expect(await answer(page, edit, { projectId, title: " " })).toBe("Title must be 1–200 characters.");
   await page.reload();
   await expect(page.getByRole("heading", { name: title, level: 1 })).toBeVisible();
 
   // The owner's same calls work (so the refusals above weren't the request's fault).
   expect(await answer(page, edit, { projectId, title: `${title} (final)` })).toBe("ok");
-  expect(await answer(page, remove, { projectId })).toBe("ok");
+  expect(await answer(page, remove, { projectId, deliveryId: null })).toBe("ok");
   await page.goto(path);
   await expect(page.getByRole("heading", { name: "Project not found" })).toBeVisible();
 });

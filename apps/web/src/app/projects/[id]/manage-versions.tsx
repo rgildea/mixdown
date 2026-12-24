@@ -6,6 +6,7 @@ import { DndContext, DragOverlay, closestCenter, type DragEndEvent } from "@dnd-
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { Button, Dialog, ErrorText, Input, Menu, cx, type DialogHandle } from "@/components/ui";
+import { DeleteError } from "@/components/delete-error";
 import { CurrentTag } from "@/components/version-switcher";
 import { GripIcon } from "@/components/grip-icon";
 import { LocalDate } from "@/components/local-date";
@@ -68,11 +69,13 @@ const StarIcon = ({ filled }: { filled: boolean }) => (
  * (manage-versions-context.tsx), and rendered by the page outside the player.
  */
 export function ManageVersionsDialog({
+  projectId,
   trackId,
   title,
   versions,
   currentId: savedCurrentId,
 }: {
+  projectId: string;
   trackId: string;
   title: string;
   versions: ManagedVersion[];
@@ -245,7 +248,7 @@ export function ManageVersionsDialog({
           <p className="font-mono text-xs break-words text-subtle">
             {confirming.original_filename} · <LocalDate iso={confirming.created_at} /> · no comments, no reviews
           </p>
-          {error && <ErrorText>{error}</ErrorText>}
+          {error && <DeleteError error={error} projectId={projectId} />}
           <div className="flex justify-end gap-3 max-sm:flex-col-reverse">
             <Button
               onClick={() => leaveConfirm(confirming)}

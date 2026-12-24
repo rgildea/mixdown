@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
-import { adminAddTrack, adminAddVersion, adminCreateTrack, adminSql, captureAction, decodeSession, replayAction } from "./tamper";
+import { adminAddTrack, adminAddVersion, adminCreateTrack, adminSql, captureAction, decodeSession, replayAction, userRpc } from "./tamper";
 import { DEV, DEV2 } from "./users";
 import { pickNextVersion, projectMenu } from "./projects";
 import { wav } from "./share";
@@ -245,4 +245,118 @@ test("tamper: another studio can't release a project's files through the Server 
   expect(await replayAction(page.request, call, args)).toEqual({ ok: true });
   expect(adminSql(`select payment from public.deliveries where project_id = '${projectId}'`)).toBe("required");
   await other.close();
+});
+
+/** setUp's album, released free with A's v2 and B's v1, on its project page. */
+async function setUpReleased(page: Page) {
+  const album = await setUp(page);
+  const current = (id: string) => adminSql(`select current_version_id from public.tracks where id = '${id}'`);
+  const versions = [album.trackA, album.trackB].map((id) => ({ track_id: id, version_id: current(id) }));
+  const r = await userRpc(page, "release_delivery", { p_project_id: album.projectId, p_payment: "free", p_versions: versions });
+  expect(r.status, JSON.stringify(r.body)).toBe(200);
+  await page.goto(`/projects/${album.projectId}`);
+  return { ...album, title: adminSql(`select title from public.projects where id = '${album.projectId}'`) };
+}
+
+test("delete a released project from its dialog: withdrawn first, and a failed delete says so (#934)", async ({ page }) => {
+  const { projectId, title } = await setUpReleased(page);
+  const active = () =>
+    adminSql(`select count(*) from public.deliveries where project_id = '${projectId}' and withdrawn_at is null and replaced_by is null`);
+  await projectMenu(page, "Delete project…");
+  const dialog = page.getByRole("dialog", { name: `Delete ${title}?` });
+  const counts = dialog.getByTestId("delete-counts");
+  await expect(counts).toContainText("1 delivery");
+  await expect(counts).toContainText("withdrawn first; your client can't download the files");
+  // Opening it withdraws nothing.
+  expect(active()).toBe("1");
+
+  // The database refuses this project's delete, after the delivery's own rule let it through.
+  const name = `e2e934_${projectId.replaceAll("-", "")}`;
+  adminSql(`
+    create function private.${name}() returns trigger language plpgsql as $f$ begin raise exception 'e2e #934'; end $f$;
+    create trigger ${name} after delete on public.projects for each row when (old.id = '${projectId}') execute function private.${name}();`);
+  const field = dialog.getByLabel(/^Type .* to confirm$/);
+  const confirm = dialog.getByRole("button", { name: "Delete project" });
+  try {
+    await field.fill(title);
+    await confirm.click();
+    await expect(dialog.getByText("The delivery is withdrawn, but the project wasn't deleted. Try again.")).toBeVisible();
+    await expect(field).toBeFocused();
+    // True, and the dialog no longer lists it.
+    expect(active()).toBe("0");
+    await expect(counts).not.toContainText("delivery");
+    await expect(counts).toContainText("2 tracks");
+  } finally {
+    adminSql(`drop trigger ${name} on public.projects; drop function private.${name}();`);
+  }
+  await confirm.click();
+  await expect(page).toHaveURL("/projects");
+  await expect(page.getByText(`Deleted ${title}.`, { exact: true })).toBeVisible();
+  expect(adminSql(`select count(*) from public.projects where id = '${projectId}'`)).toBe("0");
+});
+
+test("delete a project released after its page loaded: refused until the dialog lists the delivery (#934)", async ({ page }) => {
+  const { projectId, title } = await setUpReleased(page);
+  adminSql(`update public.deliveries set withdrawn_at = now(), withdrawn_by = released_by where project_id = '${projectId}'`);
+  await page.reload();
+  await projectMenu(page, "Delete project…");
+  const dialog = page.getByRole("dialog", { name: `Delete ${title}?` });
+  const counts = dialog.getByTestId("delete-counts");
+  // No delivery out: the dialog as it always was.
+  await expect(counts).toContainText("2 tracks");
+  await expect(counts).not.toContainText("delivery");
+
+  adminSql(`update public.deliveries set withdrawn_at = null, withdrawn_by = null where project_id = '${projectId}'`);
+  await dialog.getByLabel(/^Type .* to confirm$/).fill(title);
+  await dialog.getByRole("button", { name: "Delete project" }).click();
+  await expect(dialog.getByText("Files were released since you opened this. Check the list above, then delete again.")).toBeVisible();
+  await expect(counts).toContainText("1 delivery");
+  // One confirm withdraws and deletes.
+  await dialog.getByRole("button", { name: "Delete project" }).click();
+  await expect(page).toHaveURL("/projects");
+  expect(adminSql(`select count(*) from public.projects where id = '${projectId}'`)).toBe("0");
+});
+
+test("a delivered track or version isn't deleted: the refusal links to the Delivery page (#934)", async ({ page }) => {
+  const { a, projectId, trackA } = await setUpReleased(page);
+  const refusal = "The released delivery lists this. Withdraw or replace the delivery first.";
+  await page.goto(`/projects/${projectId}?track=${trackA}`);
+  await page.getByRole("button", { name: `Actions for ${a}` }).click();
+  await page.getByRole("menuitem", { name: "Manage versions…" }).click();
+  await page.getByRole("dialog", { name: `Versions of ${a}` }).getByRole("button", { name: "Delete v2", exact: true }).click();
+  const version = page.getByRole("dialog", { name: "Delete v2?" });
+  await version.getByRole("button", { name: "Delete v2" }).click();
+  await expect(version.getByText(refusal)).toBeVisible();
+  await expect(version.getByRole("link", { name: "View delivery" })).toHaveAttribute("href", `/projects/${projectId}/delivery`);
+
+  await page.reload();
+  await page.getByRole("button", { name: `Actions for ${a}` }).click();
+  await page.getByRole("menuitem", { name: "Delete track…" }).click();
+  const track = page.getByRole("dialog", { name: `Delete ${a}?` });
+  await track.getByLabel(/^Type .* to confirm$/).fill(a);
+  await track.getByRole("button", { name: "Delete track" }).click();
+  await expect(track.getByText(refusal)).toBeVisible();
+  await track.getByRole("link", { name: "View delivery" }).click();
+  await expect(page).toHaveURL(`/projects/${projectId}/delivery`);
+  await expect(page.getByRole("heading", { level: 1, name: "Delivery" })).toBeVisible();
+});
+
+test("tamper: another studio can't withdraw a delivery by deleting its project (#934)", async ({ page, browser }) => {
+  const { projectId, title } = await setUpReleased(page);
+  await projectMenu(page, "Delete project…");
+  const dialog = page.getByRole("dialog", { name: `Delete ${title}?` });
+  await dialog.getByLabel(/^Type .* to confirm$/).fill(title);
+  // Captured from the studio's dialog (never sent), then replayed.
+  const call = await captureAction(page, () => dialog.getByRole("button", { name: "Delete project" }).click());
+  const deliveryId = adminSql(`select id from public.deliveries where project_id = '${projectId}'`);
+  const other = await browser.newPage();
+  await signIn(other, DEV2);
+  expect(await replayAction(other.request, call, [{ projectId, deliveryId }])).toEqual({
+    ok: false,
+    error: "You can't delete this project. It may already be deleted.",
+  });
+  expect(adminSql(`select withdrawn_at is null from public.deliveries where id = '${deliveryId}'`)).toBe("t");
+  await other.close();
+  // Positive control: the studio's own session deletes with the same call.
+  expect(await replayAction(page.request, call, [{ projectId, deliveryId }])).toEqual({ ok: true, title });
 });
