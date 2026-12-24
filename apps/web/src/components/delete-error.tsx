@@ -14,7 +14,7 @@ export function DeleteError({ error, projectId }: { error: string; projectId: st
           <Link
             href={`/projects/${projectId}/delivery`}
             // The header link's 34 px hit area for phones (design system: touch targets).
-            className="relative text-foreground underline decoration-line-active underline-offset-4 after:absolute after:inset-x-0 after:-inset-y-2 hover:decoration-foreground"
+            className="relative whitespace-nowrap text-foreground underline decoration-line-active underline-offset-4 after:absolute after:inset-x-0 after:-inset-y-2 hover:decoration-foreground"
           >
             View delivery
           </Link>
