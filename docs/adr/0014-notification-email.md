@@ -1,7 +1,7 @@
 # 0014. Notification email: an outbox in Postgres, sent over SMTP by the Next.js server
 
 - Status: Accepted (version emails amendment, points 9 to 11, accepted 2026-12-02); files-ready email amendment,
-  point 12, accepted 2026-12-07
+  point 12, accepted 2026-12-07; "client says they've paid" amendment, point 13, accepted 2026-12-23
 - Date: 2026-11-23
 - Decided by: Ryan, 2026-11-23 (in the project chat; drafted by AI for #120)
 
@@ -335,6 +335,7 @@ flowchart TD
     | A member uploads a version (#286, #262) | Every member except the uploader | Yes, on a live link |
     | A member releases files, or releases again (#456) | No | Yes, on a live link, 10 minutes after |
     | A member marks a delivery paid (#94, #456) | No | Yes, unless the release email had not gone yet |
+    | A client says they've paid (#728) | Every member | No |
     | A member withdraws a delivery | No | No |
     | A member comments or replies (#266, later) | No | To be decided in #266 |
 
@@ -442,6 +443,25 @@ guarantee: no new anonymous path, no new personal data, no download link in an e
     the review link and the file names and no R2 URL; Require payment then mark paid sends "ready once paid", then
     "ready to download"; a withdraw inside the hold sends nothing. Unit: the three subjects and the unpaid line.
 
+### "Client says they've paid" email (#728, ADR 0025)
+13. **One email when a client says they've paid.** `claim_delivery_paid` adds one **`payment_claimed`** row per member
+    of the project's studio, in the claim's own transaction, naming the delivery. A second press changes nothing, so it
+    sends nothing, and a re-release that keeps the claim sends nothing either.
+    - **No hold.** Like a review (point 8), one row is one email, sent on the next drain, about a minute later. There is
+      nothing to batch, and the client can't take it back.
+    - **Dropped at send time** when it no longer needs an answer: the project's active delivery has no unpaid claim any
+      more (marked paid, cleared with Payment hasn't arrived, withdrawn or released free), or the member left the studio. An archived project still emails,
+      as a client's comment does: the money is still owed.
+    - **Content.** Subject: "{name} says they've paid for {project}", or "Your client says…" without a name. The body says
+      the files are still locked, and to check that the money arrived and then mark the delivery paid. One button, to the
+      Delivery page, which needs the engineer's sign-in; the email itself can't mark anything paid. No amount and no
+      share link. The name and title are escaped (point 4).
+    - **Caps and cost.** The same caps (20 a day per member, 50 in total). One claim per delivery, so a client can't
+      flood the studio. Recurring cost: $0.
+    - **Tests.** pgTAP: a claim adds one row per member; a second press and a re-release add none; a row is dropped once
+      the delivery is paid or withdrawn. E2E against Mailpit: the client presses I've paid, the engineer gets one email,
+      and its link opens the Delivery page.
+
 ## Alternatives considered
 - **Send directly in the Route Handler's `after()`** without an outbox: simplest, but the anonymous client's session
   can't read members' emails, so it would need the service-role key; a lost send is lost for good; and it can't
@@ -544,3 +564,5 @@ guarantee: no new anonymous path, no new personal data, no download link in an e
 | 2026-12-08 | Point 1's `email_sends` column list names `project_id`, `delivery_id` and `paid` (no foreign keys). | Review low on PR #587, done with #456. PR #591 |
 | 2026-12-08 | Point 12: a pending files email is dropped once its project is archived, as a version email is. The Delivery page's Released panel names only the addresses opted in by the release (or by Mark paid), and none while the project is archived. | Review lows on PR #591, #593. PR (this) |
 | 2026-12-11 | Points 10 and 12: a client whose grant is locked by a new or changed link password (ADR 0028 point 10) gets no new-version or files emails: the queues and `email_claim_batch` check the grant with `grant_is_live`, so rows queued or due while they're locked are dropped, and later ones reach them once they type it. Their address is kept. | ADR 0028 point 6; #428. |
+| 2026-12-23 | Proposed: point 13, one `payment_claimed` email per member when a client says they've paid, sent at once, dropped if the delivery is no longer waiting for an answer. | #728 (ADR 0025 amendment). |
+| 2026-12-23 | Point 13 Accepted. | Ryan, on the #728 decision card. PR #943 |

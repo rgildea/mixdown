@@ -1,6 +1,7 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { CLIENT_MIX, clientPage, engineerShares } from "./share";
 import { adminSql } from "./tamper";
+import { DEV } from "./users";
 
 // "Files are ready" email (#456, ADR 0014 point 12, approved mockups 456-*), end to end against Mailpit. Serial: it
 // drains the whole outbox and clears the send log. The 10-minute hold is skipped by backdating this project's rows (and
@@ -126,4 +127,34 @@ test("a withdraw inside the hold sends nothing", async ({ page, browser }) => {
   await page.waitForTimeout(3_000);
   expect(await mailTo(email)).toHaveLength(0);
   expect(adminSql(`select count(*) from private.email_outbox where project_id = '${projectId}' and kind = 'files_released' and last_error = 'delivery withdrawn or replaced'`)).toBe("1");
+});
+
+test("a client who says they've paid emails the studio once, with a link to the Delivery page (#728)", async ({ page, browser }) => {
+  const { projectUrl, projectId, sharePath } = await engineerShares(page, `Says paid email ${Date.now()}`);
+  const project = adminSql(`select title from public.projects where id = '${projectId}'`);
+  await release(page, projectUrl, /Require payment/);
+  const { ctx, page: client } = await clientPage(browser);
+  await client.goto(sharePath);
+  await client.getByRole("button", { name: "Listen" }).click();
+  await client.getByRole("button", { name: "I've paid" }).click();
+  await expect(client.getByTestId("payment-claimed")).toBeVisible();
+
+  // No hold: the next drain sends it, and a second one sends nothing more.
+  const mails = async () => (await mailTo(DEV)).filter((m) => m.Subject === `Your client says they've paid for ${project}`);
+  const drainNow = async () =>
+    expect((await page.request.post("/api/email/drain", { headers: { "x-email-worker-key": KEY }, data: {} })).status()).toBe(202);
+  await drainNow();
+  await expect.poll(async () => (await mails()).length, { timeout: 15_000 }).toBe(1);
+  const [mail] = await mails();
+  expect(mail.Text).toContain("The files are still locked.");
+  expect(mail.HTML).not.toContain(sharePath);
+  const link = mail.Text.match(/Open the delivery: (\S+)/)![1];
+  expect(new URL(link).pathname).toBe(`/projects/${projectId}/delivery`);
+  await drainNow();
+  await page.waitForTimeout(2_000);
+  expect(await mails()).toHaveLength(1);
+
+  await page.goto(new URL(link).pathname);
+  await expect(page.getByTestId("delivery-payment")).toContainText("Your client says they've paid".replace("Your client", "C.S."));
+  await ctx.close();
 });

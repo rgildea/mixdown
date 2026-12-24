@@ -96,6 +96,8 @@ insert into documented_functions values
   ('public.audio_fail_job(p_key text, p_claim_id uuid, p_job_id uuid, p_error text, p_final boolean, p_too_long boolean)'),
   ('public.audio_finish_preview(p_key text, p_claim_id uuid, p_job_id uuid, p_size bigint, p_sha256 text, p_input_bytes bigint)'),
   ('public.cancel_upload(p_keys text[])'),
+  ('public.claim_delivery_paid(p_delivery_id uuid)'),
+  ('public.clear_payment_claim(p_delivery_id uuid)'),
   ('public.client_delivery(p_project_id uuid)'),
   ('public.delete_comment(comment_id uuid)'),
   ('public.delete_version(version_id uuid)'),

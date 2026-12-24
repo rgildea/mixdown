@@ -130,6 +130,8 @@ test("renderAsk: only when the track's current version is the approved one", () 
 // ---------- The client's Files card (#359) ----------
 const row = (over: Partial<ClientDeliveryRow> = {}): ClientDeliveryRow => ({
   state: "released",
+  delivery_id: "dddddddd-dddd-dddd-dddd-dddddddddddd",
+  payment_claimed_at: null,
   released_at: "2026-12-05T10:00:00Z",
   withdrawn_at: null,
   item_id: V(1),
@@ -160,7 +162,9 @@ test("clientFiles: released files in delivery order with their total", () => {
   const f = clientFiles([row({ item_id: V(2), item_position: 2, title: "B", file_name: "b.wav", size_bytes: 50 }), row()]);
   expect(f).toEqual({
     state: "released",
+    deliveryId: "dddddddd-dddd-dddd-dddd-dddddddddddd",
     releasedAt: "2026-12-05T10:00:00Z",
+    claimedAt: null,
     files: [
       { id: V(1), position: 1, title: "A", fileName: "a.wav", sizeBytes: 100, extra: false, versionId: null },
       { id: V(2), position: 2, title: "B", fileName: "b.wav", sizeBytes: 50, extra: false, versionId: null },
@@ -168,6 +172,10 @@ test("clientFiles: released files in delivery order with their total", () => {
     totalBytes: 150,
     checksumsOnRecord: true,
   });
+});
+
+test("clientFiles: when a client said they've paid (#728)", () => {
+  expect(clientFiles([row({ state: "locked", payment_claimed_at: "2026-12-06T09:00:00Z" })])).toMatchObject({ state: "locked", claimedAt: "2026-12-06T09:00:00Z" });
 });
 
 test("clientFiles: locked keeps the files; the checksum line needs every file to be the approved one", () => {

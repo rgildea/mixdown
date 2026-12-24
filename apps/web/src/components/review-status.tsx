@@ -62,12 +62,19 @@ export function DeliveredStatus({ item, status }: { item: DeliveredItem; status:
 
 /**
  * A project's status on the projects list (#93, #697): Released, Waiting for payment, Approved, Changes requested,
- * "n of m approved", In review.
+ * "n of m approved", In review. Under Waiting for payment, whether the client says they've paid (#728).
  */
 export function ProjectStatusTag({ status }: { status: ListStatus }) {
   if (status.kind === "none") return null;
   if (status.kind === "released") return <Tag tone="success">Released</Tag>;
-  if (status.kind === "payment") return <Tag tone="accent">Waiting for payment</Tag>;
+  if (status.kind === "payment") {
+    return (
+      <div className="flex flex-col items-start gap-1">
+        <Tag tone="accent">Waiting for payment</Tag>
+        {status.claimed && <span className="text-xs text-foreground">Client says they&apos;ve paid</span>}
+      </div>
+    );
+  }
   if (status.kind === "approved") return <Tag tone="success">Approved</Tag>;
   if (status.kind === "changes") return <Tag tone="danger">Changes requested</Tag>;
   if (status.kind === "partial") return <span className="text-sm text-subtle">{status.approved} of {status.total} approved</span>;

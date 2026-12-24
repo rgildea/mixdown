@@ -62,7 +62,7 @@ export type EmailVersion = {
 
 /**
  * One claimed group from email_claim_batch: one email to one recipient, about one track (client_commented) or one
- * review of a project (review_submitted, project_approved).
+ * review of a project (review_submitted, project_approved), or a client's payment claim (payment_claimed, #728).
  */
 export type EmailGroup = {
   send_id: string;
@@ -86,7 +86,11 @@ export type EmailGroup = {
   unsubscribe_token?: string | null;
   /** files_released only (#456): the active delivery as it was at send time. */
   files?: EmailFiles | null;
+  /** payment_claimed only (#728): the client who says they've paid; null when they never gave a name. */
+  claim?: EmailPaymentClaim | null;
 };
+
+export type EmailPaymentClaim = { name: string | null };
 
 /** One item of a files email (#456): a track and its delivered file, or an extra file (#358). */
 export type EmailFileItem = { kind: "version" | "file"; position: number; track_title: string | null; file_name: string };
@@ -660,6 +664,26 @@ export function renderClientFilesEmail(
     hint,
     unsubscribe: unsubscribeUrl,
   });
+  return { subject, text, html };
+}
+
+/** "J.M. says they've paid for Night drive", or "Your client says…" (#728, ADR 0014 point 13): subject and heading. */
+export function paymentClaimedSubject(project: string, claim: EmailPaymentClaim): string {
+  return `${claim.name ?? "Your client"} says they've paid for ${project}`;
+}
+
+/**
+ * A client says they've paid (#728, ADR 0014 point 13): to each studio member. The files stay locked; the button is the
+ * Delivery page, behind sign-in, where Mark as paid is. No amount and no share link.
+ */
+export function renderPaymentClaimedEmail(group: Pick<EmailGroup, "project_title" | "studio"> & { claim: EmailPaymentClaim }, deliveryUrl: string): RenderedEmail {
+  const subject = paymentClaimedSubject(group.project_title ?? "your project", group.claim);
+  const sub = "The files are still locked.";
+  const lead = "Check that the money is in, then mark the delivery paid. The files unlock for your client then.";
+  const cta = "Open the delivery";
+  const footer = [memberLine(group.studio), "Mixdown doesn't handle the payment, so it can't check it for you."];
+  const text = [subject, sub, "", lead, "", `${cta}: ${deliveryUrl}`, SIGN_IN_HINT, "", "--", ...footer].join("\n");
+  const html = shell({ subject, preview: `${sub} ${lead}`, heading: subject, sub, noteLabel: "", note: null, lead, rows: "", cta, url: deliveryUrl, footer });
   return { subject, text, html };
 }
 

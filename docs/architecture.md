@@ -112,7 +112,7 @@ There are no other studio or client pages: the old `/songs/*` and `/listen/*` ad
   `record_review_for_client()` share one writer, `private.write_review()` (ADR 0023, #373). Approval status is
   computed when the page reads it (`project_review_status()`), never stored (#374).
   [Diagram](database.md#submitting-a-review).
-- **Email:** triggers (a client comment, a review, a new version, a release or marking it paid) write `private.email_outbox`; pg_cron calls `/api/email/drain` every minute;
+- **Email:** triggers (a client comment, a review, a new version, a release or marking it paid, a client saying they've paid) write `private.email_outbox`; pg_cron calls `/api/email/drain` every minute;
   `email_claim_batch()` decides who gets what; the app renders and sends. A client gets new-version emails only if they
   gave an address on the review link (#262), kept on their grant (`project_access.notify_email`); the same address gets
   the "files are ready" email 10 minutes after a release (#456). [Diagram](database.md#review-comment-version-and-files-emails).
@@ -167,6 +167,10 @@ There are no other studio or client pages: the old `/songs/*` and `/listen/*` ad
   `mark_delivery_paid()`, which sets `deliveries.paid_at` and logs a `delivery_payments` row); Mark as unpaid… locks
   it again. Paid unlocks what free does (the Files card, downloads, lossless on Preview, Open in Share), and the project
   header's meta line carries a "Waiting for payment" tag until then (#696). Releasing again with Require payment keeps a paid delivery paid.
+- **The client says they've paid (#728, ADR 0025):** the locked Files card has I've paid (`claimDeliveryPaid` →
+  `claim_delivery_paid()`), which records the claim on the delivery and emails the studio's members. It unlocks nothing.
+  The Projects list, the project header and the Delivery page say so until the studio answers with Mark as paid or
+  Payment hasn't arrived (`clearPaymentClaim` → `clear_payment_claim()`, which emails nobody).
 - **Client access:** the studio makes a link → the client opens `/s/{token}` → an anonymous session redeems it into a
   `project_access` grant, checked live on every read (ADR 0005, 0020).
 
