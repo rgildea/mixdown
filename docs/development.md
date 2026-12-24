@@ -104,28 +104,26 @@ The name is historical: `mixdown-dev` **is** production (ADR 0018). There is no 
 Every PR gets its own database (ADR 0018), so this is how any PR is tested, with or without a migration:
 1. Push the branch and open the PR. Supabase creates a preview branch, runs the migrations and `seed.sql`, and
    comments on the PR with its status. Each later push applies only the new migrations.
-   Supabase holds at most 3 preview branches at once (the integration's concurrent-branch limit, so AGENTS.md caps
-   open PRs at 3). A PR past it gets a "limit of concurrent preview branches" comment and no database, and its
+   The integration's concurrent-branch limit is 4, which fits 3 PRs (at 3 it only ever ran 2; #757), so AGENTS.md
+   caps open PRs at 3. A PR past it gets a "limit of concurrent preview branches" comment and no database, and its
    preview fails closed.
 2. Supabase's Vercel integration sets the preview's Supabase env vars to that branch and redeploys the preview.
    Use the branch alias `mixdown-git-<branch>-ryan-gildeas-projects.vercel.app` from that redeploy (Vercel → the
    PR's deployments, newest). Builds before the branch exists (pushes before the PR, the PR's first build) point at
    no database and show errors: that's expected (ADR 0018).
-3. The branch has no users. Invite yourself once, with the branch's own URL and service-role key (Supabase
-   dashboard → switch to the branch → Project Settings → API keys):
-   ```bash
-   SUPABASE_URL=https://<branch-ref>.supabase.co SUPABASE_SERVICE_ROLE_KEY=<branch key> \
-     npm run invite -- --remote you@example.com
-   ```
-   Sign-in email on a branch comes from Supabase's built-in sender (`noreply@mail.app.supabase.io`): it only delivers
-   to members of the Supabase org and allows a few emails an hour (ADR 0018). If it doesn't arrive, sign in with a
-   generated link instead:
+3. Sign in at the preview's `/login` with your Supabase org address: the branch already has your account
+   (`supabase/seed-preview-invite.sql`, set up [below](#sign-in-on-previews-once-757)), and the first sign-in shows the
+   beta Terms step. The email comes from Supabase's built-in sender: it only delivers to members of the
+   Supabase org and allows a few emails an hour (ADR 0018). If it doesn't arrive, sign in with a generated link
+   instead, with the branch's own URL and service-role key (Supabase dashboard → switch to the branch → Project
+   Settings → API keys):
    ```bash
    curl -s -X POST "https://<branch-ref>.supabase.co/auth/v1/admin/generate_link" \
      -H "apikey: <branch key>" -H "Authorization: Bearer <branch key>" -H "Content-Type: application/json" \
      -d '{"type":"magiclink","email":"you@example.com"}' | grep -o '"hashed_token":"[^"]*"'
    ```
    and open `<preview URL>/auth/callback?token_hash=<hashed_token>&type=magiclink`.
+   Seed files run only when a branch is created: after changing one, close and reopen the PR.
 4. Merging deletes the branch and applies the migrations to production. Closing the PR deletes the branch.
 
 Vercel skips the build when every file changed since the branch's last deployment (on its first deployment: since
@@ -134,6 +132,20 @@ tests and their configs (`apps/web/vercel.json` → `scripts/vercel-ignore-build
 skip any branch whose latest commit is the agent bug fixer's (ADR 0019): previews hold the Preview env's secrets, so an
 agent fix gets a preview only after a human pushes a commit to its branch. Since #209 that env's R2 token reaches only
 `mixdown-preview`, never production's bucket.
+
+## Sign-in on previews (once, #757)
+Every preview branch starts with Ryan's account, from an address encrypted in `supabase/.env.preview` (ADR 0018). To set
+it up, or to change the address, from the repo root on a branch with an open PR:
+1. Encrypt the address. It must be a member of the Supabase org, or the branch can't email it:
+   ```bash
+   npx @dotenvx/dotenvx@2.38.2 set PREVIEW_INVITE_EMAIL "you@example.com" -f supabase/.env.preview -fk supabase/.env.keys
+   ```
+   This writes `supabase/.env.preview` (encrypted, committed) and `supabase/.env.keys` (the key, ignored by git: never
+   commit it).
+2. Give the key to the Supabase project, once: `npx supabase secrets set --env-file supabase/.env.keys --project-ref <project-ref>`.
+3. Check that the file shows `encrypted:` and no plain address, then commit and push only `supabase/.env.preview`.
+4. Close and reopen the PR for a fresh branch, and sign in on its preview.
+Keep `supabase/.env.keys` in 1Password: without it, step 1 makes a new key and step 2 has to run again.
 
 ## Domains setup (once, #11, #16)
 Production is `https://mixdown.audio`; previews stay on `vercel.app` (ADR 0018; no Preview Deployment Suffix, it's
@@ -335,7 +347,8 @@ These steps use Cloudflare's `cf` CLI (it comes with `npm install`; `npx cf auth
 1. Supabase → Organization → Billing: upgrade to **Pro** ($25/month; each preview branch about $0.32 a day).
 2. Supabase → `mixdown-dev` → Project Settings → Integrations → GitHub: connect `rgildea/mixdown`, working
    directory `.`, production branch `main`, turn on **Automatic branching** and **Deploy to production**, and leave
-   **Supabase changes only off** (every PR gets a branch, ADR 0018).
+   **Supabase changes only off** (every PR gets a branch, ADR 0018). Set the limit of concurrent preview branches to 4
+   (#757; at most $29.43 a month for three PRs open all month).
 3. Before the first PR with a migration: `npx supabase migration list --remote` must show every migration on `main`
    applied to production (a version applied on production with no file in the repo fails the branch).
 4. Vercel → Integrations → Supabase: install it and connect `mixdown-dev` to the `mixdown` Vercel project. It sets
@@ -356,8 +369,7 @@ These steps use Cloudflare's `cf` CLI (it comes with `npm install`; `npx cf auth
    glob would expose production. Never run `supabase config push` against production. Turn Deploy to production off
    and restore the settings if anything changed.
 7. Check on the next PR: a build pushed before the PR shows the no-database error; the PR gets Supabase's comment;
-   the preview's redeploy uses the branch (its songs list is empty); sign-in on the `mixdown-git-…` alias works after
-   inviting yourself. Note whether the branch's sign-in email came from Resend or Supabase's built-in sender, and
+   the preview's redeploy uses the branch (its songs list is empty); sign-in on the `mixdown-git-…` alias works. Note whether the branch's sign-in email came from Resend or Supabase's built-in sender, and
    update the Environments table (ADR 0018's accepted risk assumes the built-in sender).
 
 ## Notification email on production (ADR 0014, #116)

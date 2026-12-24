@@ -1,6 +1,6 @@
 # 0018. A preview database for every PR with Supabase Branching; `mixdown-dev` is production at mixdown.audio
 
-- Status: Accepted ("Ryan's account on every preview" amendment, #757, **Proposed** 2026-12-24)
+- Status: Accepted ("Ryan's account on every preview" amendment, #757, accepted 2026-12-24)
 - Date: 2026-11-24
 - Decided by: Ryan (Supabase Branching, keep `mixdown-dev` as production, 2026-11-23; own preview domain and
   production on `mixdown.audio`, 2026-11-24). Amends ADRs 0003, 0006 and 0009.
@@ -62,14 +62,14 @@ project.**
   its first deployment: since `main`'s tip, fetched from GitHub) is one no deployment reads: docs, notes, skills, CI,
   tests and scripts. Migrations and anything else build, and so does any failure to tell.
 
-## Ryan's account on every preview (Proposed 2026-12-24, #757)
+## Ryan's account on every preview (accepted 2026-12-24, #757)
 A new preview database has no users, so testing a PR meant copying that branch's service-role key and running the
-invite script. Previews went unused because of it. Proposed:
+invite script. Previews went unused because of it. So:
 
-1. **The branch invites Ryan by itself.** `config.toml` declares a Vault secret,
-   `[db.vault] preview_invite_email = "env(PREVIEW_INVITE_EMAIL)"`. Supabase saves it to a new branch before the
-   migrations, and seeds after them. `seed.sql` reads it, then allowlists the address (`invite_user`) and creates the
-   account in the same step, so ADR 0004's rule holds: never an invited address without an account.
+1. **The branch invites Ryan by itself.** `config.toml` declares a Vault secret, `[db.vault] preview_invite_email =
+   "env(PREVIEW_INVITE_EMAIL)"`. Supabase saves it to a new branch before the migrations, and seeds after them. A
+   second seed file, `seed-preview-invite.sql`, reads it, then allowlists the address (`invite_user`) and creates
+   the account in the same step, so ADR 0004's rule holds: never an invited address without an account.
 2. **The address is committed encrypted.** It lives in `supabase/.env.preview`, encrypted with dotenvx, the way
    Supabase documents. Ryan creates it and stores its decryption key on the Supabase project once. The repo holds no
    plain address, and `.env.keys` is never committed.
@@ -92,17 +92,18 @@ its PR is open:
 
 | | Databases at once | Most per day | Most per 730-hour month, if always full |
 |---|---|---|---|
-| Limit 3 (today) | 2 | $0.65 | $19.62 |
-| Limit 4 (proposed) | 3 | $0.97 | $29.43 |
+| Limit 3 (before) | 2 | $0.65 | $19.62 |
+| Limit 4 (chosen) | 3 | $0.97 | $29.43 |
 
 So the increase is at most $9.81 a month, on top of the $25 Pro plan, and only while a third PR is open. Pro's compute
 credits and spend cap don't cover branches ([Supabase](https://supabase.com/docs/guides/platform/manage-your-usage/branching),
 read 2026-12-24).
 
 **Checked on the local stack (2026-12-24):** with the secret set, the seed created the invite and the account, a
-magic link signed it in, and `/signup` with that address was refused (`user_already_exists`). With it unset, no secret
-was saved. **Not yet checked:** that a hosted branch decrypts `.env.preview` and allows the insert. This PR's own
-preview proves it after Ryan's one-time setup, before the merge.
+magic link signed it in, and `/signup` with that address was refused (`user_already_exists`). With it unset, no
+secret was saved. The Supabase CLI also decrypted a dotenvx `.env.preview` given its key. **Not yet checked:** that
+a hosted branch decrypts `.env.preview` and allows the insert. This PR's own preview proves it after Ryan's one-time
+setup, before the merge.
 
 **Alternatives:**
 - *A GitHub Actions step that invites through the branch's API:* the fallback if a hosted branch fails the check above.
@@ -125,8 +126,7 @@ preview proves it after Ryan's one-time setup, before the merge.
 - A PR with a migration can be tested on its preview before merge, against a database that matches `main` plus that
   PR. PR #197 is the first to use it.
 - A preview branch starts with no users or songs (migrations + `seed.sql` only; `seed.sql` creates no users, and
-  `guard_auth_users` keeps it invite-only). To test, invite yourself once per branch with that branch's URL and
-  service-role key (`docs/development.md`).
+  `guard_auth_users` keeps it invite-only), except Ryan's account since #757 (above).
 - Preview branches copy production's custom SMTP settings without the password, so `/otp` failed with SMTP `535`
   (first branch, test PR #210). `config.toml` now sets `[auth.email.smtp] enabled = false`, so branches use Supabase's
   built-in sender (Ryan): it only delivers to Supabase org members and allows a few emails an hour. Fine for Ryan; not
@@ -170,3 +170,4 @@ preview proves it after Ryan's one-time setup, before the merge.
 | 2026-12-16 | The build skip also covers a branch's first deployment (compared with `main`) and changes to tests, CI, skills, notes and scripts, not only docs. | Build CPU minutes were nearly all of the Vercel bill; about 30% of builds changed no app code (#742). |
 | 2026-12-20 | Audio consequence: previews get their own bucket `mixdown-preview` and a token scoped to it, with a 30-day expiry, instead of production's bucket and read-write token. | #209: unmerged preview code could reach production audio before engineers are invited. PR #823 |
 | 2026-12-24 | Proposed: every preview database starts with Ryan's account, from an encrypted address (`supabase/.env.preview`) that `seed.sql` reads; the preview database limit goes from 3 to 4. | #757: the invite step kept previews unused, and the limit refused 4 of Sprint 20's 18 PRs a database. |
+| 2026-12-24 | "Ryan's account on every preview" Accepted, with the limit raised to 4 rather than open PRs capped at 2. | Ryan, on the #757 decision card: at most $9.81 more a month keeps three stories in flight. PR #962 |
