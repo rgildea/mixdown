@@ -15,7 +15,7 @@ const archivedRow = (page: Page, title: string) =>
 const archivedAt = (projectId: string) =>
   adminSql(`select coalesce(archived_at::text, 'null') from public.projects where id = '${projectId}'`).trim();
 
-test("the engineer archives a project: it leaves the list, the client's link still works, and Unarchive brings it back", async ({ page, browser }) => {
+test("the engineer archives a project: it leaves the list, the client's link still works, and Unarchive brings it back", { tag: "@webkit" }, async ({ page, browser }) => {
   const { projectUrl, projectId, sharePath } = await engineerShares(page, `Archive me ${Date.now()}`);
   await page.goto(projectUrl);
   const title = (await page.getByRole("heading", { level: 1 }).textContent())!;

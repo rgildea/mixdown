@@ -27,7 +27,7 @@ export function splitSpecs(files: SpecFile[]): Record<1 | 2, string[]> {
 /** The spec files in `dir` that `part` leaves to the other job, as Playwright `testIgnore` globs. No part: none. */
 export function leftToOtherPart(dir: string, part: string | undefined): string[] {
   if (part === undefined) return [];
-  if (part !== "1" && part !== "2") throw new Error(`E2E_PART must be 1 or 2, not "${part}"`);
+  if (part !== "1" && part !== "2") throw new Error(`E2E_PART must be 1, 2 or webkit, not "${part}"`);
   const files = fs.readdirSync(dir, { recursive: true, encoding: "utf8" }).filter((name) => name.endsWith(".spec.ts")).map((name) => ({
     name,
     tests: fs.readFileSync(path.join(dir, name), "utf8").match(/^\s*test\(/gm)?.length ?? 0,

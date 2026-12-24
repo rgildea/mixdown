@@ -1,7 +1,7 @@
 """Per-project wall time, per-file worker time and the slowest tests, from Playwright's JSON results (#499).
 
 Usage: python3 results-timings.py [--github] <results.json> [<results.json> ...]
-CI uploads the file on every E2E run as the e2e-results-<attempt>-part-<1|2> artifact (apps/web/test-results/results.json).
+CI uploads the file on every E2E run as the e2e-results-<attempt>-part-<1|2|webkit> artifact (apps/web/test-results/results.json).
 Wall time per project runs from its first test's start to its last test's end, retries included, so `serial` is the
 time it adds after chromium. File and test times count passed first attempts only. Given several runs, it ends with
 the median of each project's wall time. --github also prints one GitHub notice per project, which CI shows on the

@@ -258,7 +258,7 @@ async function setUpReleased(page: Page) {
   return { ...album, title: adminSql(`select title from public.projects where id = '${album.projectId}'`) };
 }
 
-test("delete a released project from its dialog: withdrawn first, and a failed delete says so (#934)", async ({ page }) => {
+test("delete a released project from its dialog: withdrawn first, and a failed delete says so (#934)", { tag: "@webkit" }, async ({ page }) => {
   const { projectId, title } = await setUpReleased(page);
   const active = () =>
     adminSql(`select count(*) from public.deliveries where project_id = '${projectId}' and withdrawn_at is null and replaced_by is null`);

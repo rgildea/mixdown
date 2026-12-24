@@ -21,7 +21,7 @@ async function patchLink(page: Page, projectId: string, body: Record<string, unk
   });
 }
 
-test("the studio closes the link on a date; the client sees it coming, then a closed page; clearing reopens it", async ({
+test("the studio closes the link on a date; the client sees it coming, then a closed page; clearing reopens it", { tag: "@webkit" }, async ({
   page,
   browser,
 }) => {

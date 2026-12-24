@@ -23,7 +23,7 @@ async function saveThenEscape(page: Page, title: string, answer: (action: Route)
   await page.unroute("**/*");
 }
 
-test("Esc pressed again and again doesn't close a dialog that is saving", async ({ page }) => {
+test("Esc pressed again and again doesn't close a dialog that is saving", { tag: "@webkit" }, async ({ page }) => {
   const dialog = page.getByRole("dialog", { name: "Edit details" });
   const title = `Slow save ${Date.now()}`;
   await signIn(page, DEV);

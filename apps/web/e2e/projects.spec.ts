@@ -128,7 +128,7 @@ async function trackObjects(trackId: string): Promise<string[]> {
   return keys;
 }
 
-test("delete a project: its tracks and their audio go too", async ({ page }) => {
+test("delete a project: its tracks and their audio go too", { tag: "@webkit" }, async ({ page }) => {
   const title = `Doomed ${Date.now()}`;
   await signIn(page, DEV);
   const path = await newProject(page, title);
