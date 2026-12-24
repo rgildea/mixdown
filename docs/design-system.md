@@ -360,16 +360,17 @@ Where a control goes is decided by how often it's used, not by when it was added
   `subtle` on a `line` rule; numbers in mono. Empty: "No projects yet".
 - **Project** (`/projects/[id]`): back "← Projects", the title, a meta line `artist · N tracks · N of M approved`, then,
   while a link is live, a neutral `Tag` "Not opened yet" or "Opened 2 h ago" (`LinkOpenedTag`, #727), ending
-  with the delivery's status as a `Tag` linking to the Delivery page once files are released (`success` "Delivered", or
-  `accent` "Waiting for payment", #696; a 32 px hit area around the tag), then `Client: …` with the `StudioOnly` mark (lock + "Studio only", `text-xs
-  subtle`); on the right, in a row that wraps so ⋯ stays on screen at 320 px, **Share** (a `success` dot while a link
+  with the delivery's status once files are released: a `Tag`, then a `foreground` underlined link to the Delivery page
+  that says what it's for (`success` "Delivered" and "View delivery", or `accent` "Waiting for payment" and "Mark as paid
+  or withdraw", #933; a 34 px hit area around the link), then `Client: …` with the `StudioOnly` mark (lock + "Studio only", `text-xs
+  subtle`); on the right, in one row that the text beside it wraps around (two rows at 320 px, ⋯ always beside Add track, #933), **Share** (a `success` dot while a link
   is live, named "Share, link on", #463; only once the project has a track or a link is out, #534), "Release files" (until a
   delivery is out), "Add track" (once the project has a track) and the project's ⋯
   `Menu` (`secondary` trigger, "Project actions", #462). One of them is amber, the project's next step (#696,
   `headerAction`): no tracks, the empty state's Choose files; tracks but no mix yet, none (each player slot has its
   Upload mix); mixes but no live link, Share (released too: clients collect files through the
   link); every track approved and nothing released,
-  Release files; otherwise none. The ⋯ menu: Edit details…, Approval record (once the
+  Release files; otherwise none. The ⋯ menu: Edit details…, View delivery (while files are released, #933), Approval record (once the
   project has a review), Record client review… (hint "A review the client sent by email or call"; once a track has a
   mix), a divider, Archive project… (until archived: Unarchive is on the archived banner) and Delete project… in danger
   text. Each opens a modal `<dialog>` (bottom sheet under 640px): **Edit details** (Title, Artist (shown to clients),

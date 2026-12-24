@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./mailpit";
 import { adminAddTrack, adminAddVersion, adminCreateTrack, adminSql, captureAction, decodeSession, replayAction } from "./tamper";
 import { DEV, DEV2 } from "./users";
-import { pickNextVersion } from "./projects";
+import { pickNextVersion, projectMenu } from "./projects";
 import { wav } from "./share";
 
 // Release files (#103, ADR 0025, mockup B): upload a delivery render (asked before it uploads, #585), release one version per track with an explicit
@@ -185,15 +185,20 @@ test("upload a delivery render, release, see it delivered, withdraw", async ({ p
   await page.reload();
   await expect(released.getByTestId("downloads")).toHaveText("1 of 2 files taken · 1001 downloads");
 
-  // The project page says so once: a Delivered tag on the meta line, not a button (#696), and each track's delivered version.
+  // The project page says so once: a Delivered tag on the meta line, which isn't a link, with one in words beside it (#933), and each track's delivered version.
   // No Done button (#700): the back link goes to the project.
   await expect(page.getByRole("link", { name: "Done" })).toHaveCount(0);
   await page.getByRole("link", { name: /^← / }).click();
-  await expect(page.getByRole("link", { name: "Delivered, open the delivery" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "View delivery", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: /^Delivered/ })).toHaveCount(0);
   await expect(page.getByRole("heading", { level: 1 }).locator("xpath=..").getByText(/^Delivered/)).toHaveCount(1);
   await expect(page.getByRole("link", { name: "Release files" })).toHaveCount(0);
   await expect(row(page, a).getByTestId("track-status")).toContainText("Delivered v2for approved v1");
   await expect(row(page, b).getByTestId("track-status")).toContainText("Delivered v1");
+  // The ⋯ menu opens the delivery too (#933).
+  await projectMenu(page, "View delivery");
+  await expect(page.getByRole("heading", { level: 1, name: "Delivery" })).toBeVisible();
+  await page.getByRole("link", { name: /^← / }).click();
   // A newer upload of A asks again, now that v1 is in the delivery (#585), and the render says it's newer than delivered.
   await pickNextVersion(page, 3, { name: "a master 2.wav", mimeType: "audio/wav", buffer: wav(2) }, a);
   const again = page.getByRole("dialog", { name: `Upload v3 of ${a}` });
@@ -203,7 +208,7 @@ test("upload a delivery render, release, see it delivered, withdraw", async ({ p
   expect(versionsOfA()).toBe("1:-,2:1");
 
   // Withdraw ends it: Release files again.
-  await page.getByRole("link", { name: "Delivered, open the delivery" }).click();
+  await page.getByRole("link", { name: "View delivery", exact: true }).click();
   await page.getByRole("button", { name: "Withdraw…" }).click();
   await page.getByRole("dialog", { name: /Withdraw the delivery/ }).getByRole("button", { name: "Withdraw delivery" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Release files" })).toBeVisible();

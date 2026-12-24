@@ -19,7 +19,7 @@ import { ManageVersionsProvider } from "@/components/manage-versions-context";
 import { TrackActionsBar, type TrackActionsProps } from "./track-actions";
 import { DeletedAlert } from "@/components/deleted-alert";
 import { StudioOnly } from "@/components/studio-only";
-import { ButtonLink, tagClasses } from "@/components/ui";
+import { ButtonLink, Tag } from "@/components/ui";
 import { ArchivedBanner } from "./archive-project";
 import { ProjectMenu } from "./project-menu";
 import { ShareButton } from "./share-panel";
@@ -406,7 +406,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
             {/* PageHeader's layout, written out: the client line carries a Studio only tag. */}
             <ExtraFilesProvider projectId={project.id} projectTitle={project.title} listed={extras} delivered={delivery !== null}>
             <div className="flex items-end justify-between gap-4 max-sm:flex-col max-sm:items-start">
-              <div className="flex flex-col gap-1">
+              <div className="flex min-w-0 flex-col gap-1 wrap-break-word">
                 <Link href="/projects" className="text-sm text-subtle hover:text-foreground">
                   ← Projects
                 </Link>
@@ -414,20 +414,26 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
                 <p className="text-sm text-subtle">
                   <span>{[project.artist, trackCount(tracks.length)].filter(Boolean).join(" · ")}</span>
                   {approved && <span className="text-foreground"> · {approved}</span>}
+                  {/* An en space before each status, not a margin: it stays at the end of the line above when they wrap, 4 px apart. */}
+                  {link && !linkClosed && "\u2002"}
                   {link && !linkClosed && <LinkOpenedTag at={link.share_link_opens?.last_opened_at ?? null} />}
-                  {/* Delivery status is a tag, not a button (#696): it links to the delivery (#103; waiting for payment, #94). */}
+                  {/* The delivery's status, then a link that says what the Delivery page is for (#933): Mark as paid (#94), Withdraw (#103). */}
+                  {delivery && "\u2002"}
                   {delivery && (
-                    <Link
-                      href={`/projects/${project.id}/delivery`}
-                      aria-label={awaitingPayment ? "Waiting for payment, open the delivery" : "Delivered, open the delivery"}
-                      // A 20 px tag, with a 32 px hit area for phones (design system: touch targets).
-                      className={tagClasses(awaitingPayment ? "accent" : "success", "relative ml-2 align-middle hover:underline after:absolute after:inset-x-0 after:-inset-y-1.5")}
-                    >
-                      {awaitingPayment ? "Waiting for payment" : "Delivered"}
-                    </Link>
+                    <span className="my-0.5 inline-flex flex-wrap items-center gap-x-2 gap-y-1 align-middle" data-testid="delivery-status">
+                      <Tag tone={awaitingPayment ? "accent" : "success"}>{awaitingPayment ? "Waiting for payment" : "Delivered"}</Tag>
+                      <Link
+                        href={`/projects/${project.id}/delivery`}
+                        // An 18 px line, with a 34 px hit area for phones (design system: touch targets).
+                        className="relative text-foreground underline decoration-line-active underline-offset-4 after:absolute after:inset-x-0 after:-inset-y-2 hover:decoration-foreground"
+                      >
+                        {awaitingPayment ? "Mark as paid or withdraw" : "View delivery"}
+                      </Link>
+                    </span>
                   )}
+                  {singleTitled && singleStatus && "\u2002"}
                   {singleTitled && singleStatus && (
-                    <span className="ml-2 inline-flex flex-wrap items-center gap-1.5 align-middle" data-testid="track-status">
+                    <span className="my-0.5 inline-flex flex-wrap items-center gap-1.5 align-middle" data-testid="track-status">
                       {singleStatus}
                     </span>
                   )}
@@ -444,8 +450,9 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
                 {extrasLine && <ExtraFilesLine text={extrasLine} />}
               </div>
               {/* Share (#463), Release files (#103), Add track; the rare actions are in the ⋯ menu (#462). One of them is amber,
-                  the project's next step (#696). The row wraps so ⋯ stays on screen at 320 px (#683). */}
-              <div className="flex flex-wrap gap-2">
+                  the project's next step (#696). The buttons keep one row and the text beside them wraps; at 320 px they take two, with ⋯
+                  beside Add track, never alone (#683, #933). */}
+              <div className="flex shrink-0 gap-2 max-sm:max-w-full max-sm:flex-wrap">
                 {/* An empty project has nothing to share (#534, review finding S10), unless a link is out already. */}
                 {(tracks.length > 0 || link !== null) && (
                 <ShareButton
@@ -473,13 +480,14 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
                   primary={amber === "share"}
                 />
                 )}
-                {/* Until a delivery is out (then the meta line's tag links to it). */}
+                {/* Until a delivery is out (then the meta line links to it, #933). */}
                 {!delivery && playableCount > 0 && (
                   <ButtonLink href={`/projects/${project.id}/delivery`} variant={amber === "release" ? "primary" : "secondary"}>
                     Release files
                   </ButtonLink>
                 )}
                 {/* An empty project's own empty state adds the first tracks (#534). */}
+                <div className="flex gap-2">
                 {tracks.length > 0 && <AddTracksButton />}
                 <ProjectMenu
                   projectId={project.id}
@@ -487,6 +495,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
                   artist={project.artist}
                   clientName={clientName}
                   archived={project.archived_at !== null}
+                  deliveryHref={delivery ? `/projects/${project.id}/delivery` : null}
                   // Every review, withdrawn approvals too (#235), once the project has any.
                   recordHref={(submitted.count ?? 0) > 0 ? recordHref : null}
                   record={{ tracks: recordable, trackIds, myComments }}
@@ -497,6 +506,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
                     activeLinkCount: link ? 1 : 0,
                   }}
                 />
+                </div>
               </div>
             </div>
             </ExtraFilesProvider>

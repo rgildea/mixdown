@@ -190,13 +190,23 @@ test("tamper: the route refuses a file until the studio marks it paid, and to an
 
   // Positive control: the studio marks it paid (#94), and the same request signs, and is logged.
   await page.goto(projectUrl);
-  // Waiting for payment is a tag on the meta line (#696): at 320 px the header row wraps, nothing scrolls sideways, ⋯ shows.
+  // Waiting for payment is a tag on the meta line, with a link in words beside it (#933). On a phone the header row wraps,
+  // nothing scrolls sideways, and the link and ⋯ show.
+  const toDelivery = page.getByRole("link", { name: "Mark as paid or withdraw", exact: true });
   const size = page.viewportSize()!;
-  await page.setViewportSize({ width: 320, height: 640 });
-  await expect(page.getByRole("button", { name: "Project actions" })).toBeInViewport();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 640 });
+    await expect(toDelivery).toBeInViewport();
+    // The Opened tag (#727) wraps above the delivery's status, and the two never touch.
+    const opened = (await page.getByTestId("link-opened").boundingBox())!;
+    const status = (await page.getByTestId("delivery-status").boundingBox())!;
+    expect(status.y - (opened.y + opened.height), `${width} px: space between the tags`).toBeGreaterThanOrEqual(4);
+    await expect(page.getByRole("button", { name: "Project actions" })).toBeInViewport();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  }
   await page.setViewportSize(size);
-  await page.getByRole("link", { name: "Waiting for payment, open the delivery" }).click();
+  await expect(page.getByRole("link", { name: /^Waiting for payment/ })).toHaveCount(0);
+  await toDelivery.click();
   await page.getByTestId("delivery-payment").getByRole("button", { name: "Mark as paid" }).click();
   await expect(page.getByTestId("delivery-payment")).toContainText("Marked paid");
   await page.goto("/projects");
