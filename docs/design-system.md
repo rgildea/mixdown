@@ -214,8 +214,11 @@ on a canvas, so the player reads token values with `getComputedStyle` when it mo
 
 **Transport** (`src/components/transport.tsx`, #105 mockup B; the transport row of #226): our own controls replace the
 browser's audio bar, under the waveform. Play / Pause is a 44 px round button filled `foreground` (icon `background`):
-not amber, which stays the view's one primary action. On an album, Previous / Next track sit either side (44 px; 36 px on
-a phone), disabled at the first and last track, absent on a single. Then the time in mono (`0:42 / 4:12`, the current
+not amber, which stays the view's one primary action. On an album, Previous / Next track sit either side (44 px; 32 px on
+a phone), disabled at the first and last track, absent on a single. **Loop** (#548) follows, a 36 px round toggle (32 px on
+a phone): `faint` until a range is marked, `foreground` once there is one, and on it's filled `accent-surface` with an
+`accent-line` ring and `accent-text` icon. It's off by `aria-disabled`, so it keeps focus when Escape clears the range. A
+posted range comment has the same toggle, 24 px square, after its time. The range is shaded as a draft's is. Then the time in mono (`0:42 / 4:12`, the current
 time in `foreground`), a Mute button and volume slider (`accent-foreground`), and Match loudness with its readout, both
 36 px tall. On a phone the time moves to the well's bottom-right corner (a `surface-sunken` chip with a `line` ring) and
 the volume slider goes (the phone's buttons set it); the row wraps Match to its own line only below ~375 px. The well is

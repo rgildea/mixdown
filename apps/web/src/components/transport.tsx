@@ -158,9 +158,9 @@ const VolumeIcon = ({ muted }: { muted: boolean }) => (
 );
 
 const roundButton = "inline-flex shrink-0 items-center justify-center rounded-full transition-colors duration-[120ms]";
-/** Play is 44 px everywhere; Previous / Next are 36 px on a phone, so Match fits beside them at 390 px. */
+/** Play is 44 px everywhere; Previous / Next and Loop are 32 px on a phone, side by side, so Match fits beside them at 390 px. */
 const playSize = "size-control-lg";
-const skipSize = "size-control-lg max-sm:size-control";
+const skipSize = "size-control-lg max-sm:size-8";
 
 /**
  * Previous or Next: opens that track in place (#432), and the page's deck carries playback into it (or stays paused).
@@ -211,7 +211,7 @@ function LoopButton({ loop }: { loop: LoopControl }) {
       data-testid="loop"
       className={cx(
         roundButton,
-        "size-control",
+        "size-control max-sm:size-8",
         off ? "cursor-default text-faint" : "cursor-pointer",
         !off && (loop.on ? "bg-accent-surface text-accent-text ring-1 ring-accent-line ring-inset" : "text-foreground hover:bg-surface-raised"),
       )}
@@ -290,8 +290,8 @@ export function Transport({
   return (
     // Wraps only where the screen is too narrow for Match beside the buttons (under ~390 px): Match's readout has one
     // width for every version (#311), so whether it wraps depends on the screen, never on the version.
-    <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-2" data-testid="transport">
-      <div className="flex items-center gap-1.5 max-sm:gap-0.5">
+    <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-2 max-sm:gap-x-1" data-testid="transport">
+      <div className="flex items-center gap-1.5 max-sm:gap-0">
         {tracks && <SkipTrack dir="prev" track={tracks.prev} />}
         <span inert={failed} className={cx("inline-flex", off)} data-testid="player-controls">
           <button

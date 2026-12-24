@@ -726,7 +726,7 @@ export function VersionReview({
                     aria-label={`${readout}, loudness match details`}
                     // The ring and the ⓘ mark it as something to press (#310 A).
                     triggerClassName={cx(
-                      "inline-flex h-control items-center gap-1 rounded-control px-2 font-mono max-sm:px-1.5 text-xs font-medium ring-1 ring-line-active ring-inset hover:bg-surface-raised aria-expanded:bg-surface-raised",
+                      "inline-flex h-control items-center gap-1 rounded-control px-2 font-mono max-sm:px-1 text-xs font-medium ring-1 ring-line-active ring-inset hover:bg-surface-raised aria-expanded:bg-surface-raised",
                       matchOn && !unmatched ? "text-accent-text" : "text-subtle",
                     )}
                     panelClassName="w-[25rem]"
