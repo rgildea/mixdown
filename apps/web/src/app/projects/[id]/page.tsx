@@ -19,7 +19,7 @@ import { ManageVersionsProvider } from "@/components/manage-versions-context";
 import { TrackActionsBar, type TrackActionsProps } from "./track-actions";
 import { DeletedAlert } from "@/components/deleted-alert";
 import { StudioOnly } from "@/components/studio-only";
-import { ButtonLink, Tag } from "@/components/ui";
+import { ButtonLink } from "@/components/ui";
 import { ArchivedBanner } from "./archive-project";
 import { ProjectMenu } from "./project-menu";
 import { ShareButton } from "./share-panel";
@@ -27,9 +27,11 @@ import { isClosed } from "@/lib/link-rules";
 import { isClientAccess } from "@/lib/access-rules";
 import { siteUrl } from "@/lib/site-url";
 import { getReviewStatus } from "@/lib/reviews";
-import { approvedCount, projectStatus, showsReviewNotes, startAt, trackStatus, withdrawnLine } from "@/lib/review-rules";
+import { showsReviewNotes, startAt, trackStatus, withdrawnLine } from "@/lib/review-rules";
 import { ReviewNotes, type ReviewNote } from "./review-notes";
-import { DeliveredStatus, LinkOpenedTag, StatusCell, WithdrawnLine } from "@/components/review-status";
+import { StageLine } from "./stage-line";
+import { partlyApproved, projectStage } from "@/lib/stage-rules";
+import { DeliveredStatus, StatusCell, WithdrawnLine } from "@/components/review-status";
 import { deliveredOnly, newerThanDelivered, renderAsk } from "@/lib/delivery-rules";
 import { NewerThanDelivered } from "./delivery-notices";
 import { PreviewNotice, PreviewRefresh } from "./preview-notice";
@@ -84,7 +86,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
   // The project's active share link, if any (readable only by studio members, via RLS). #20: one link per project.
   const { data: link, error: linkError } = await supabase
     .from("share_links")
-    .select("id, token, client_message, clients_can_comment, expires_at, password_set_at, share_link_opens (last_opened_at)")
+    .select("id, token, created_at, client_message, clients_can_comment, expires_at, password_set_at, share_link_opens (last_opened_at)")
     .eq("project_id", project.id)
     .is("revoked_at", null)
     .maybeSingle();
@@ -141,10 +143,10 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
       .order("id", { ascending: false })
       .limit(REVIEWS_SHOWN),
     getSessionUser().then((u) => getCurrentVersionCommentCounts(currentIds, u?.id ?? null)),
-    // The active delivery (#103): what each track delivered, for its status and the meta line's Delivered tag (#696).
+    // The active delivery (#103): what each track delivered, for its status and the project's stage (#229).
     supabase
       .from("deliveries")
-      .select("id, payment, paid_at, payment_claimed_at, delivery_items (track_id, version_number, approved_version_number, delivery_file_id)")
+      .select("id, payment, paid_at, payment_claimed_at, released_at, delivery_items (track_id, version_number, approved_version_number, delivery_file_id)")
       .eq("project_id", project.id)
       .is("withdrawn_at", null)
       .is("replaced_by", null)
@@ -162,7 +164,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
   if (submitted.error) throw submitted.error;
   if (delivered.error) throw delivered.error;
   const delivery = delivered.data;
-  // A Require payment delivery not yet marked paid (#94): the header says so until the studio marks it.
+  // A Require payment delivery not yet marked paid (#94).
   const awaitingPayment = delivery?.payment === "required" && delivery.paid_at === null;
   // Each extra file, and whether the active delivery carries it (#576): with a delivery out, the dialog tags it.
   const releasedFileIds = new Set((delivery?.delivery_items ?? []).flatMap((i) => (i.delivery_file_id ? [i.delivery_file_id] : [])));
@@ -232,22 +234,43 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
   };
   const playableCount = tracks.filter((t) => t.versions.length > 0).length;
   const statuses = tracks.map((t) => statusOf.get(t.id) ?? trackStatus(undefined));
-  const approved = approvedCount(statuses);
-  // The header's one amber button follows the project's next step (#696); a closed link isn't live (#608).
-  const amber = headerAction({
-    tracks: tracks.length,
-    mixes: playableCount,
-    liveLink: link !== null && !isClosed(link.expires_at, new Date()),
-    allApproved: projectStatus(statuses).kind === "approved",
-    released: delivery !== null,
+  // The project's stage and whose turn it is (#229), as the Projects list works it out.
+  const progress = {
+    reviewable: statuses.filter((x) => x.kind !== "none").length,
+    approved: statuses.filter((x) => x.kind === "approved").length,
+    changes: statuses.filter((x) => x.kind === "changes").length,
+  };
+  const { stage, turn } = projectStage({
+    ...progress,
+    linkLive: link !== null && !linkClosed,
+    delivery: delivery && { awaitingPayment, claimed: delivery.payment_claimed_at !== null },
   });
-  // A track's status cell: what it delivered, when the active delivery lists it (#103), else its review status. A single's
-  // plain "Delivered vN" goes: the meta line's Delivered tag says it (#584, #696); "for approved vM" or a newer mix in review stays.
-  const statusCell = (t: (typeof tracks)[number], single = false) => {
+  const changed = stage === "changes" ? tracks.filter((_, i) => statuses[i].kind === "changes") : [];
+  const partly = partlyApproved(progress);
+  // The header's one amber button is the stage line's next step (#696); a closed link isn't live (#608).
+  const amber = headerAction({ tracks: tracks.length, mixes: playableCount, liveLink: link !== null && !linkClosed, stage });
+  // A track's status cell: what it delivered, when the active delivery lists it (#103), else its review status.
+  const statusCell = (t: (typeof tracks)[number]) => {
     const status = statusOf.get(t.id) ?? trackStatus(undefined);
     const item = deliveredOf.get(t.id);
-    if (item) return single && deliveredOnly(item, status) ? null : <DeliveredStatus item={item} status={status} />;
+    if (item) return <DeliveredStatus item={item} status={status} />;
     return status.kind === "none" ? null : <StatusCell status={status} />;
+  };
+  // A single's status, only where it adds to the project's stage above it (#229): a delivery of another version, an
+  // earlier version approved, or who approved, unless the review card below names them.
+  const singleStatusCell = (t: (typeof tracks)[number]) => {
+    const status = statusOf.get(t.id) ?? trackStatus(undefined);
+    const item = deliveredOf.get(t.id);
+    if (item) return deliveredOnly(item, status) ? null : statusCell(t);
+    if (status.kind === "approved" && !notesShown) {
+      return (
+        <span className="text-sm text-subtle">
+          Approved by {status.by}
+          {status.recordedBy && ` · recorded by ${status.recordedBy}`}
+        </span>
+      );
+    }
+    return status.kind === "review" && status.approvedVersion !== null ? statusCell(t) : null;
   };
   // The delivery line under a track (#103): "v3 is newer than delivered v2". Whether a new upload is a delivery render
   // is asked before it uploads (#585), so no question follows it.
@@ -261,10 +284,12 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
   const askOf = (t: (typeof tracks)[number]) => ({ renderAsk: renderAsk(rowOf.get(t.id)), delivered: deliveredOf.has(t.id) });
   const titleOf = new Map(tracks.map((t) => [t.id, t.title]));
 
-  // The selected track (#246): `?track=<id>`, any track of this project, even one with no mix yet; else the first with one.
+  // The selected track (#246): `?track=<id>`, any track of this project, even one with no mix yet; else the
+  // first with a change request when that's the next step (#229), else the first with a mix.
   const open = pickStudioTrack(
     tracks.map((t) => ({ id: t.id, playable: t.versions.length > 0 })),
     trackParam,
+    changed[0]?.id,
   );
   const track = open === -1 ? null : tracks[open];
   const album = tracks.length > 1;
@@ -366,6 +391,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
           openComments: openOf.get(t.id) ?? 0,
           resolvedComments: counts.resolved[t.id] ?? 0,
           status: statusCell(t),
+          approved: statusOf.get(t.id)?.kind === "approved",
           notice: trackNotice(t),
           requests,
           withdrawn: withdrawnOf(t),
@@ -375,7 +401,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
     />
   ) : null;
   // A single has no sheet: its status and change requests go above the player, its actions into the player (mockup A).
-  const singleStatus = !album && track ? statusCell(track, true) : null;
+  const singleStatus = !album && track ? singleStatusCell(track) : null;
   const singleNotice = !album && track ? trackNotice(track) : null;
   const singleRequests = !album && track ? (requestsOf.get(track.id) ?? []) : [];
   // A single whose title is the project's shows it once (#466).
@@ -412,26 +438,25 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
                   ← Projects
                 </Link>
                 <h1 className="text-title font-semibold">{project.title}</h1>
+                <StageLine
+                  stage={stage}
+                  turn={turn}
+                  hasMix={playableCount > 0}
+                  album={album}
+                  changed={changed.map((t) => ({ title: t.title, href: trackHref(project.id, t.id) }))}
+                  paymentRequired={project.payment_required}
+                  link={link && { created_at: link.created_at, openedAt: link.share_link_opens?.last_opened_at ?? null }}
+                  releasedAt={delivery?.released_at ?? null}
+                  deliveryHref={`/projects/${project.id}/delivery`}
+                />
+                {/* What the project is, in one quiet line: nothing the stage line or the review card says (#229). */}
                 <p className="text-sm text-subtle">
                   <span>{[project.artist, trackCount(tracks.length)].filter(Boolean).join(" · ")}</span>
-                  {approved && <span className="text-foreground"> · {approved}</span>}
-                  {/* An en space before each status, not a margin: it stays at the end of the line above when they wrap, 4 px apart. */}
-                  {link && !linkClosed && "\u2002"}
-                  {link && !linkClosed && <LinkOpenedTag at={link.share_link_opens?.last_opened_at ?? null} />}
-                  {/* The delivery's status, then a link that says what the Delivery page is for (#933): Mark as paid (#94), Withdraw (#103). */}
-                  {delivery && "\u2002"}
-                  {delivery && (
-                    <span className="my-0.5 inline-flex flex-wrap items-center gap-x-2 gap-y-1 align-middle" data-testid="delivery-status">
-                      <Tag tone={awaitingPayment ? "accent" : "success"}>{awaitingPayment ? "Waiting for payment" : "Delivered"}</Tag>
-                      {/* The client pressed I've paid (#728): the studio checks, then marks it paid. */}
-                      {delivery.payment_claimed_at && <span className="text-foreground">Client says they&apos;ve paid</span>}
-                      <Link
-                        href={`/projects/${project.id}/delivery`}
-                        // An 18 px line, with a 34 px hit area for phones (design system: touch targets).
-                        className="relative text-foreground underline decoration-line-active underline-offset-4 after:absolute after:inset-x-0 after:-inset-y-2 hover:decoration-foreground"
-                      >
-                        {awaitingPayment ? "Mark as paid or withdraw" : "View delivery"}
-                      </Link>
+                  {partly && <span className="text-foreground"> · {partly}</span>}
+                  {clientName && (
+                    <span>
+                      {" "}· Client: {clientName}
+                      <StudioOnly />
                     </span>
                   )}
                   {singleTitled && singleStatus && "\u2002"}
@@ -444,12 +469,6 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
                   {singleTitled && commentsLink && <CommentsLink separator />}
                 </p>
                 {singleTitled && track && withdrawnOf(track)}
-                {clientName && (
-                  <p className="text-sm text-subtle">
-                    Client: {clientName}
-                    <StudioOnly />
-                  </p>
-                )}
                 {extrasLine && <ExtraFilesLine text={extrasLine} />}
               </div>
               {/* Share (#463), Release files (#103), Add track; the rare actions are in the ⋯ menu (#462). One of them is amber,
@@ -503,6 +522,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
                   recordHref={(submitted.count ?? 0) > 0 ? recordHref : null}
                   record={{ tracks: recordable, trackIds, myComments }}
                   remove={{
+                    deliveryId: delivery?.id ?? null,
                     trackTitles: tracks.map((t) => t.title),
                     versionCount: tracks.reduce((n, t) => n + t.versions.length, 0),
                     commentCount: tracks.reduce((n, t) => n + comments(t), 0),
@@ -557,6 +577,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
                     requests={singleRequests}
                     open={openOf.get(track.id) ?? 0}
                     resolved={counts.resolved[track.id] ?? 0}
+                    approved={statusOf.get(track.id)?.kind === "approved"}
                   />
                 )}
                 {singleRequests.length > 0 && notesShown && <hr className="border-line" />}
@@ -603,7 +624,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
 
             {/* Outside the player and the sheet, which remount when the newest version is deleted (#138). */}
             {tracks.map((t) =>
-              t.versions.length > 0 ? <ManageVersionsDialog key={t.id} trackId={t.id} title={t.title} {...managedVersions(t)} /> : null,
+              t.versions.length > 0 ? <ManageVersionsDialog key={t.id} projectId={project.id} trackId={t.id} title={t.title} {...managedVersions(t)} /> : null,
             )}
             </AddTracksProvider>
           </ProjectDrop>

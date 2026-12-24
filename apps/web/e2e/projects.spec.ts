@@ -184,18 +184,18 @@ test("another workspace and a cross-origin request can't edit or delete a projec
   const page2 = await other.newPage();
   await signIn(page2, DEV2);
   expect(await answer(page2, edit, { projectId, title: "Hijacked" })).toBe("You can't edit this project.");
-  expect(await answer(page2, remove, { projectId })).toBe("You can't delete this project. It may already be deleted.");
+  expect(await answer(page2, remove, { projectId, deliveryId: null })).toBe("You can't delete this project. It may already be deleted.");
   await other.close();
 
   await expectOriginRefused(page.request, edit, [{ projectId, title: "Hijacked" }]);
-  await expectOriginRefused(page.request, remove, [{ projectId }]);
+  await expectOriginRefused(page.request, remove, [{ projectId, deliveryId: null }]);
   expect(await answer(page, edit, { projectId, title: " " })).toBe("Title must be 1–200 characters.");
   await page.reload();
   await expect(page.getByRole("heading", { name: title, level: 1 })).toBeVisible();
 
   // The owner's same calls work (so the refusals above weren't the request's fault).
   expect(await answer(page, edit, { projectId, title: `${title} (final)` })).toBe("ok");
-  expect(await answer(page, remove, { projectId })).toBe("ok");
+  expect(await answer(page, remove, { projectId, deliveryId: null })).toBe("ok");
   await page.goto(path);
   await expect(page.getByRole("heading", { name: "Project not found" })).toBeVisible();
 });
@@ -246,7 +246,7 @@ test("#694 a long title and artist end in an ellipsis inside the Projects card o
   }
 });
 
-test("#697 a row says its status, open comments and how long ago it changed; on a phone, all under the title", async ({ page }) => {
+test("#697, #229 a row says its stage, next step, open comments and how long ago it changed; on a phone, all under the title", async ({ page }) => {
   const title = `Long Night In The Control Room (Extended Version) ${Date.now()}`;
   const artist = "An Artist With A Very Long Name And Several Featured Guests";
   await signIn(page, DEV);
@@ -274,25 +274,25 @@ test("#697 a row says its status, open comments and how long ago it changed; on 
   const row = page.getByRole("table", { name: "Projects" }).getByRole("row", { name: title });
 
   await page.goto("/projects");
-  await expect(row.getByTestId("project-meta")).toHaveText(new RegExp(`^${artist}\\s*·\\s*2 open comments$`), { useInnerText: true });
-  await expect(row.getByRole("cell").nth(2)).toHaveText("In review");
-  await expect(row.getByRole("cell").nth(3)).toHaveText(/^(Just now|\d+ min ago)$/);
-  // Desktop: only the title and artist give way; TRACKS, STATUS and UPDATED show whole.
+  await expect(row.getByTestId("project-meta")).toHaveText(new RegExp(`^${artist}\\s*·\\s*1 track$`), { useInnerText: true });
+  await expect(row.getByRole("cell").nth(1)).toHaveText(/^Draft\s*Next: share it with your client · 2 open comments$/);
+  await expect(row.getByRole("cell").nth(2)).toHaveText(/^(Just now|\d+ min ago)$/);
+  // Desktop: only the title and artist give way; STAGE and UPDATED show whole.
   const whole = (el: Element) => el.scrollWidth <= el.clientWidth;
-  for (const i of [1, 2, 3]) expect(await row.getByRole("cell").nth(i).evaluate(whole)).toBe(true);
+  for (const i of [1, 2]) expect(await row.getByRole("cell").nth(i).evaluate(whole)).toBe(true);
 
   for (const width of [320, 390]) {
     await page.setViewportSize({ width, height: 700 });
     await page.goto("/projects");
     const card = await page.getByRole("table", { name: "Projects" }).locator("..").boundingBox();
-    // Title, then artist (cut short), track count, open comments and the status tag, each inside the card.
-    for (const part of [row.getByRole("link", { name: title }), row.getByText("1 track", { exact: true }), row.getByText("2 open comments"), row.getByText("In review").locator("visible=true")]) {
+    // Title, then artist (cut short), track count, the stage tag and its line, each inside the card.
+    for (const part of [row.getByRole("link", { name: title }), row.getByText("1 track", { exact: true }), row.getByText("2 open comments").locator("visible=true"), row.getByText("Draft").locator("visible=true")]) {
       await expect(part).toBeVisible();
       const box = (await part.boundingBox())!;
       expect(box.x).toBeGreaterThanOrEqual(card!.x);
       expect(box.x + box.width).toBeLessThanOrEqual(card!.x + card!.width);
     }
     await expect(row.getByText(artist)).toBeVisible();
-    await expect(row.getByRole("cell").nth(2)).toBeHidden();
+    await expect(row.getByRole("cell").nth(1)).toBeHidden();
   }
 });

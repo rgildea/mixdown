@@ -37,8 +37,8 @@ export function ProjectMenu({
   recordHref: string | null;
   /** Record client review…'s tracks (those with a mix) and the member's own comments on them (#178, #292). */
   record: { tracks: RecordTrack[]; trackIds: string[]; myComments: Record<string, number> };
-  /** What Delete project… counts (#199). */
-  remove: { trackTitles: string[]; versionCount: number; commentCount: number; activeLinkCount: number };
+  /** What Delete project… counts (#199), and the active delivery it withdraws first (#934). */
+  remove: { deliveryId: string | null; trackTitles: string[]; versionCount: number; commentCount: number; activeLinkCount: number };
 }) {
   const editRef = useRef<EditDetailsHandle>(null);
   const recordRef = useRef<RecordReviewHandle>(null);

@@ -1,12 +1,13 @@
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { createClient } from "@/lib/supabase/server";
 import { RelativeDate } from "@/components/local-date";
 import { TrackMeter } from "@/components/track-meter";
-import { lastUpdated, listStatus, trackCount, type ListStatus } from "@/lib/project-rules";
-import { getReviewStatus } from "@/lib/reviews";
-import { openComments, projectStatus, trackStatus } from "@/lib/review-rules";
-import { ProjectStatusTag } from "@/components/review-status";
+import { trackCount } from "@/lib/project-rules";
+import { isClosed } from "@/lib/link-rules";
+import { openComments } from "@/lib/review-rules";
+import { groupByTurn, partlyApproved, projectStage, rowNextStep, type Stage, type Turn } from "@/lib/stage-rules";
+import { StageTag } from "@/components/review-status";
 import { cx } from "@/components/ui";
 import { ProjectDropRow, ProjectUpdatedCell } from "./projects-drop";
 import { RowUploadStatus } from "./upload-progress";
@@ -17,60 +18,88 @@ export type ProjectRow = {
   artist: string | null;
   tracks: number;
   updated: string;
-  status: ListStatus;
+  stage: Stage;
+  turn: Turn;
+  /** The studio's next step, or what an unpaid delivery waits for (rowNextStep). */
+  next: string | null;
+  /** "2 of 4 approved" while in review. */
+  approved: string | null;
+  /** When a client last opened the live link (#727); null: not yet. */
+  openedAt: string | null;
   /** Open comments on its tracks' current versions: the studio's fix list (#292, #697). */
   open: number;
 };
 
 /**
- * A workspace's projects, active or archived (#136), newest activity first, each with its furthest status (review,
- * ADR 0020 #93, or its active delivery, #697) and open comments. The caller authorizes (getCurrentWorkspace); RLS limits
- * the rows too. One status call per project: fine at a studio's scale; #229 may fold it into one query with the
- * "whose turn" stage.
+ * A workspace's projects, active or archived (#136), the latest thing to happen first, each with its stage and whose
+ * turn it is (#229). The caller authorizes (getCurrentWorkspace); RLS limits the rows too. Two requests however many
+ * projects there are.
  */
 export async function loadProjects(workspaceId: string, archived: boolean): Promise<ProjectRow[]> {
   const supabase = await createClient();
-  // One request, its filters on the server: every project's active delivery (#103, at most one) and each track's
-  // open comments on its current version (#292), counted by the database. No id list goes in the URL, which a big
-  // studio's catalogue would push past the gateway's URL limit.
+  // One request, its filters on the server: every project's live link and when it was opened (#727), its active
+  // delivery (#103, at most one) and each track's open comments on its current version (#292), counted by the database.
+  // No id list goes in the URL, which a big studio's catalogue would push past the gateway's URL limit.
   const query = supabase
     .from("projects")
     .select(
-      `id, title, artist, created_at,
+      `id, title, artist, payment_required,
+       share_links!share_links_project_id_fkey (expires_at, share_link_opens (last_opened_at)),
        deliveries!deliveries_project_id_fkey (payment, paid_at, payment_claimed_at),
-       tracks!tracks_project_fkey (id, created_at,
+       tracks!tracks_project_fkey (
          current:versions!tracks_current_version_fkey (open:comments!comments_track_id_version_id_fkey (count)))`,
     )
     .eq("workspace_id", workspaceId)
+    .is("share_links.revoked_at", null)
     .is("deliveries.withdrawn_at", null)
     .is("deliveries.replaced_by", null)
     // Open threads (#266): unresolved top-level comments that aren't deleted placeholders, never replies.
     .is("tracks.current.open.resolved_at", null)
     .is("tracks.current.open.parent_id", null)
     .is("tracks.current.open.deleted_at", null);
-  const { data, error } = await (archived ? query.not("archived_at", "is", null) : query.is("archived_at", null));
-  if (error) throw error;
-  const rows = data
-    .map((p) => ({ ...p, updated: lastUpdated(p, p.tracks) }))
+  const [projects, progress] = await Promise.all([
+    archived ? query.not("archived_at", "is", null) : query.is("archived_at", null),
+    supabase.rpc("project_progress", { p_workspace_id: workspaceId, p_archived: archived }),
+  ]);
+  if (projects.error) throw projects.error;
+  if (progress.error) throw progress.error;
+  const progressOf = new Map(progress.data.map((r) => [r.project_id, r]));
+  const now = new Date();
+  return projects.data
+    .flatMap((p): ProjectRow[] => {
+      const r = progressOf.get(p.id);
+      if (!r) return []; // created or archived between the two requests: the next load has it
+      const link = p.share_links[0] ?? null;
+      const delivery = p.deliveries[0] ?? null;
+      const { stage, turn } = projectStage({
+        ...r,
+        linkLive: link !== null && !isClosed(link.expires_at, now),
+        delivery: delivery && { awaitingPayment: delivery.payment === "required" && delivery.paid_at === null, claimed: delivery.payment_claimed_at !== null },
+      });
+      return [
+        {
+          id: p.id,
+          title: p.title,
+          artist: p.artist,
+          tracks: p.tracks.length,
+          updated: r.updated_at,
+          stage,
+          turn,
+          next: rowNextStep({ ...r, stage, turn, paymentRequired: p.payment_required }),
+          approved: stage === "review" ? partlyApproved(r) : null,
+          openedAt: link?.share_link_opens?.last_opened_at ?? null,
+          open: p.tracks.reduce((n, t) => n + (t.current?.open[0]?.count ?? 0), 0),
+        },
+      ];
+    })
     .sort((a, b) => b.updated.localeCompare(a.updated));
-  const statuses = await Promise.all(
-    rows.map(async (p) => projectStatus((await getReviewStatus(p.id)).map((r) => trackStatus(r)))),
-  );
-  return rows.map((p, i) => ({
-    id: p.id,
-    title: p.title,
-    artist: p.artist,
-    tracks: p.tracks.length,
-    updated: p.updated,
-    status: listStatus(statuses[i], p.deliveries[0] ?? null),
-    open: p.tracks.reduce((n, t) => n + (t.current?.open[0]?.count ?? 0), 0),
-  }));
 }
 
 /**
- * The track sheet of projects (#199, mockup "Home 1"); `action` adds a last column (Unarchive on the archived list).
- * On a phone (#697) the row is the title, then artist, track count and open comments with the status tag beside them;
- * the tag wraps under them when they don't leave it room.
+ * The track sheet of projects (#199): on the Projects page grouped by whose turn it is (#229, mockup list A), each row
+ * with its stage and, under it, the next step. The archived list has no groups, next steps or open comment
+ * counts, only stages: nothing there is waiting on anyone. Its `action` adds a last column (Unarchive). On a phone (#697) the row is the title, then artist and track count, then
+ * the stage and its line.
  */
 export function ProjectsTable({
   projects,
@@ -81,14 +110,60 @@ export function ProjectsTable({
   label: string;
   action?: (p: ProjectRow) => ReactNode;
 }) {
+  const row = (p: ProjectRow, nextSteps: boolean) => (
+    // A drop target on the Projects page (#329): files dropped on the row become new tracks in that project.
+    <ProjectDropRow key={p.id} id={p.id} aria-label={p.title} className="border-t border-line">
+      {/* max-w-0: the cell takes the free width but no more, so a long title or artist ends in an ellipsis inside
+          the card instead of widening the table past it (#694). */}
+      <td className="max-w-0 px-4 py-2.5">
+        <div className="flex min-w-0 items-center gap-3">
+          <TrackMeter count={p.tracks} />
+          <div className="min-w-0 flex-1">
+            <Link
+              href={`/projects/${p.id}`}
+              className="block truncate font-medium underline decoration-line-strong underline-offset-4 hover:decoration-line-active"
+            >
+              {p.title}
+            </Link>
+            {/* Only the artist gives way: it ends in an ellipsis so the count always shows. */}
+            <p data-testid="project-meta" className="flex min-w-0 items-baseline gap-1 text-xs text-subtle">
+              {p.artist && <span className="min-w-0 truncate">{p.artist}</span>}
+              {p.artist && <span aria-hidden="true">·</span>}
+              <span className="shrink-0">{trackCount(p.tracks)}</span>
+            </p>
+            {/* The stage again for a phone, where STAGE is hidden: CSS shows one copy at a time. Upload progress stays in
+                STAGE only, as before #697 (its test ids must be unique per row). */}
+            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 sm:hidden">
+              <StageTag stage={p.stage} />
+              {nextSteps && <StageLine row={p} />}
+            </div>
+          </div>
+        </div>
+      </td>
+      <td className="px-4 py-2.5 max-sm:hidden">
+        {/* While the project uploads, its progress in place of the stage (#365). */}
+        <RowUploadStatus id={p.id} title={p.title}>
+          <div className="flex flex-col items-start gap-1">
+            <StageTag stage={p.stage} />
+            {nextSteps && <StageLine row={p} />}
+          </div>
+        </RowUploadStatus>
+      </td>
+      <td className="px-4 py-2.5 text-sm whitespace-nowrap text-subtle max-sm:hidden">
+        <ProjectUpdatedCell id={p.id}>
+          <RelativeDate iso={p.updated} />
+        </ProjectUpdatedCell>
+      </td>
+      {action && <td className="px-4 py-2.5 text-right whitespace-nowrap max-sm:pl-0 max-sm:pr-3">{action(p)}</td>}
+    </ProjectDropRow>
+  );
   return (
     <div className="overflow-hidden rounded-card border border-line bg-surface">
       <table className="w-full border-collapse text-left" aria-label={label}>
         <thead className="bg-surface-sunken font-mono text-xs text-subtle">
-          <tr className="border-b border-line">
+          <tr>
             <th scope="col" className="px-4 py-2 font-normal">PROJECT</th>
-            <th scope="col" className="w-20 px-4 py-2 font-normal max-sm:hidden">TRACKS</th>
-            <th scope="col" className="w-48 px-4 py-2 font-normal max-sm:hidden">STATUS</th>
+            <th scope="col" className="w-60 px-4 py-2 font-normal max-sm:hidden lg:w-85">STAGE</th>
             <th scope="col" className="w-28 px-4 py-2 font-normal max-sm:hidden">UPDATED</th>
             {action && (
               <th scope="col" className="w-px px-4 py-2 font-normal max-sm:pl-0 max-sm:pr-3">
@@ -97,73 +172,46 @@ export function ProjectsTable({
             )}
           </tr>
         </thead>
-        <tbody>
-          {projects.map((p) => (
-            // A drop target on the Projects page (#329): files dropped on the row become new tracks in that project.
-            <ProjectDropRow key={p.id} id={p.id} aria-label={p.title} className="border-t border-line first:border-t-0">
-              {/* max-w-0: the cell takes the free width but no more, so a long title or artist ends in an ellipsis inside
-                  the card instead of widening the table past it (#694). */}
-              <td className="max-w-0 px-4 py-2.5">
-                <div className="flex min-w-0 items-center gap-3">
-                  <TrackMeter count={p.tracks} />
-                  <div className="min-w-0 flex-1">
-                    <Link
-                      href={`/projects/${p.id}`}
-                      className="block truncate font-medium underline decoration-line-strong underline-offset-4 hover:decoration-line-active"
-                    >
-                      {p.title}
-                    </Link>
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                      <Meta row={p} />
-                      {/* The tag again for a phone, where STATUS is hidden: CSS shows one copy at a time. Upload
-                          progress stays in STATUS only, as before #697 (its test ids must be unique per row). */}
-                      <div className="sm:hidden">
-                        <ProjectStatusTag status={p.status} />
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </td>
-              <td className="px-4 py-2.5 font-mono text-sm text-subtle max-sm:hidden">{p.tracks || "—"}</td>
-              <td className="px-4 py-2.5 max-sm:hidden">
-                {/* While the project uploads, its progress in place of the status (#365). */}
-                <RowUploadStatus id={p.id} title={p.title}>
-                  <ProjectStatusTag status={p.status} />
-                </RowUploadStatus>
-              </td>
-              <td className="px-4 py-2.5 text-sm whitespace-nowrap text-subtle max-sm:hidden">
-                <ProjectUpdatedCell id={p.id}>
-                  <RelativeDate iso={p.updated} />
-                </ProjectUpdatedCell>
-              </td>
-              {action && <td className="px-4 py-2.5 text-right whitespace-nowrap max-sm:pl-0 max-sm:pr-3">{action(p)}</td>}
-            </ProjectDropRow>
-          ))}
-        </tbody>
+        {action ? (
+          <tbody>{projects.map((p) => row(p, false))}</tbody>
+        ) : (
+          groupByTurn(projects).map((g) => (
+            <tbody key={g.turn}>
+              <tr className="border-t border-line bg-surface-sunken">
+                <th scope="rowgroup" colSpan={3} className={cx("px-4 py-2 text-sm font-medium", g.turn === "studio" ? "text-foreground" : "text-subtle")}>
+                  {g.label} <span className="ml-1 font-mono text-xs font-normal text-subtle">{g.projects.length}</span>
+                </th>
+              </tr>
+              {g.projects.map((p) => row(p, true))}
+            </tbody>
+          ))
+        )}
       </table>
     </div>
   );
 }
 
-/**
- * The line under a project's title: its artist, then (on a phone, where TRACKS is hidden) its track count, then its
- * open comments. Only the artist gives way: it ends in an ellipsis so the counts always show.
- */
-function Meta({ row }: { row: ProjectRow }) {
-  const dot = <span aria-hidden="true">·</span>;
+/** The line under a row's stage: the next step, or in review whether the client has looked, then the open comments. */
+function StageLine({ row }: { row: ProjectRow }) {
+  const parts: { key: string; part: ReactNode }[] = [];
+  if (row.next) parts.push({ key: "next", part: row.next });
+  if (row.stage === "review") {
+    parts.push({ key: "opened", part: row.openedAt ? <>Opened <RelativeDate iso={row.openedAt} midSentence /></> : "Not opened yet" });
+  }
+  if (row.approved) parts.push({ key: "approved", part: row.approved });
+  if (row.open > 0) parts.push({ key: "open", part: <span className="font-medium text-accent-text">{openComments(row.open)}</span> });
+  if (parts.length === 0) return null;
   return (
-    <p data-testid="project-meta" className={cx("flex min-w-0 max-w-full items-baseline gap-1 text-xs text-subtle", !row.artist && !row.open && "sm:hidden")}>
-      {row.artist && <span className="min-w-0 truncate">{row.artist}</span>}
-      <span className="flex shrink-0 gap-1 sm:hidden">
-        {row.artist && dot}
-        <span>{trackCount(row.tracks)}</span>
-      </span>
-      {row.open > 0 && (
-        <span className="flex shrink-0 gap-1">
-          {row.artist ? dot : <span className="sm:hidden">{dot}</span>}
-          <span className="font-medium text-accent-text">{openComments(row.open)}</span>
-        </span>
-      )}
-    </p>
+    <span className="text-xs text-subtle" data-testid="stage-line">
+      {parts.map(({ key, part }, i) => (
+        <Fragment key={key}>
+          {i > 0 && " "}
+          <span className={cx(i > 0 && "whitespace-nowrap")}>
+            {i > 0 && "· "}
+            {part}
+          </span>
+        </Fragment>
+      ))}
+    </span>
   );
 }

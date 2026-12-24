@@ -22,7 +22,6 @@ import {
   hasDraft,
   nameList,
   parseReview,
-  projectStatus,
   readDraft,
   reviewCounts,
   reviewNoteError,
@@ -231,17 +230,10 @@ test("trackStatus: Approved wins, then changes requested, then in review", () =>
   expect(trackStatus(row({ approved_by: "J.", also_approved: ["J.", "K."] }))).toMatchObject({ also: ["K."] });
 });
 
-test("projectStatus and approvedCount ignore tracks with no mix", () => {
+test("approvedCount ignores tracks with no mix", () => {
   const a = trackStatus(row({ approved_by: "J." }));
-  const c = trackStatus(row({ requested_by: ["J."] }));
   const r = trackStatus(row({}));
   const n = trackStatus(undefined);
-  expect(projectStatus([])).toEqual({ kind: "none" });
-  expect(projectStatus([n])).toEqual({ kind: "none" });
-  expect(projectStatus([a, a, n])).toEqual({ kind: "approved" });
-  expect(projectStatus([a, c, r])).toEqual({ kind: "changes" });
-  expect(projectStatus([a, r, r])).toEqual({ kind: "partial", approved: 1, total: 3 });
-  expect(projectStatus([r, n])).toEqual({ kind: "review" });
   expect(approvedCount([a, r, n])).toBe("1 of 2 approved");
   expect(approvedCount([n])).toBeNull();
 });
