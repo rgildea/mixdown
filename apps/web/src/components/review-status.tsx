@@ -87,7 +87,7 @@ export function ProjectStatusTag({ status }: { status: ListStatus }) {
  */
 export function LinkOpenedTag({ at }: { at: string | null }) {
   return (
-    <Tag className="ml-2 align-middle" data-testid="link-opened">
+    <Tag className="my-0.5 align-middle" data-testid="link-opened">
       <span className="sr-only">Review link: </span>
       {at ? <span>Opened <RelativeDate iso={at} midSentence /></span> : "Not opened yet"}
     </Tag>

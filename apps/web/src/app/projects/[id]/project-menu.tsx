@@ -11,7 +11,7 @@ import { useOpenExtraFiles } from "./extra-files-dialog";
 /**
  * The project page's ⋯ menu for its rare actions (#462, change #1 of the design audit #398), beside Add track: Edit
  * details…, Extra files… (#576: the dialog lives in ExtraFilesProvider, which the page's waiting line opens too),
- * Approval record (once the project has a review), Record client review… (once a track has a mix), then
+ * View delivery (while files are released, #933), Approval record (once the project has a review), Record client review… (once a track has a mix), then
  * after a divider Archive project… (until archived; Unarchive is on the banner) and Delete project… in danger text.
  * Each opens the dialog it opened before the menu; the dialogs live here, outside the menu's list.
  */
@@ -21,6 +21,7 @@ export function ProjectMenu({
   artist,
   clientName,
   archived,
+  deliveryHref,
   recordHref,
   record,
   remove,
@@ -30,6 +31,8 @@ export function ProjectMenu({
   artist: string | null;
   clientName: string | null;
   archived: boolean;
+  /** The Delivery page, while files are released; until then the header's Release files opens it (#933). */
+  deliveryHref: string | null;
   /** The approval record's page, once the project has a review (#235). */
   recordHref: string | null;
   /** Record client review…'s tracks (those with a mix) and the member's own comments on them (#178, #292). */
@@ -47,6 +50,7 @@ export function ProjectMenu({
   const items: MenuItem[] = [
     { label: "Edit details…", onSelect: () => editRef.current?.open() },
     { label: "Extra files…", onSelect: openExtraFiles },
+    ...(deliveryHref ? [{ label: "View delivery", href: deliveryHref }] : []),
     ...(recordHref ? [{ label: "Approval record", href: recordHref }] : []),
     ...(canRecord
       ? [{ label: "Record client review…", hint: "A review the client sent by email or call", onSelect: () => recordRef.current?.open() }]

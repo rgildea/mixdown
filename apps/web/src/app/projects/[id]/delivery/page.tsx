@@ -29,7 +29,7 @@ export async function generateMetadata({ params }: PageProps<"/projects/[id]/del
 }
 
 // Release files (#103, ADR 0025, mockup B approved by RG 2026-12-05): its own page in the 960 px column, opened from
-// Release files in the project header, or its meta line's Delivered / Waiting for payment tag (#696). Without an active delivery it's the release form; with one, the
+// Release files in the project header, or the link beside its Delivered / Waiting for payment tag (#933). Without an active delivery it's the release form; with one, the
 // delivery (Withdraw…, Release again…), and `?again` shows the form to release again. Studio members only, scoped to the
 // user's own workspace like the project page; release_delivery decides who may release either way.
 // Require payment is disabled on an Open project (#427; release_delivery refuses it too). Extra files (#358) are on the
