@@ -68,6 +68,11 @@ export class DecodedMedia extends EventTarget implements DeckMedia {
   private queued: Playing | null = null;
   /** While playing: the context time at which `current` started (its frame 0), so its time is `context.currentTime - t0`. */
   private t0 = 0;
+  /**
+   * While playing: the least its time reads. A start is scheduled LEAD_S ahead, and until the clock gets there the time
+   * would read that much before where it starts: a comment moved to 0:15 would say 0:14 (#951).
+   */
+  private from = 0;
   /** While paused: the time paused at. */
   private pos = 0;
   private isEnded = false;
@@ -144,6 +149,13 @@ export class DecodedMedia extends EventTarget implements DeckMedia {
   startAt(when: number, offset: number, fade: number) {
     if (this.destroyed) return;
     const wasPaused = this.playing === null;
+    this.start(when, offset, fade);
+    if (wasPaused) this.dispatch("play");
+    this.dispatch("timeupdate");
+  }
+
+  /** `startAt` without telling the page. */
+  private start(when: number, offset: number, fade: number) {
     this.stopSources();
     const rate = this.current.buffer.sampleRate;
     this.playing = this.source(this.current, when, offset);
@@ -153,12 +165,12 @@ export class DecodedMedia extends EventTarget implements DeckMedia {
       g.linearRampToValueAtTime(1, when + fade);
     }
     this.t0 = when - offset / rate;
+    // A hand-over (it has a fade) carries on from the element, still heard until `when`: its time runs up to the start.
+    this.from = fade > 0 ? 0 : offset / rate;
     this.isEnded = false;
     this.schedule();
     clearInterval(this.tick);
     this.tick = setInterval(() => this.onTick(), TICK_MS);
-    if (wasPaused) this.dispatch("play");
-    this.dispatch("timeupdate");
   }
 
   /** Paused at `time` of `current` (a hand-over while paused). */
@@ -233,7 +245,7 @@ export class DecodedMedia extends EventTarget implements DeckMedia {
     const t = this.context.currentTime - this.t0;
     const length = lengthOf(this.current);
     if (this.queued && this.next && t >= length) return { track: this.next, time: Math.min(t - length, lengthOf(this.next)) };
-    return { track: this.current, time: Math.min(Math.max(0, t), length) };
+    return { track: this.current, time: Math.min(Math.max(this.from, t), length) };
   }
 
   /** Joins once the clock has passed the end of the playing track. */
@@ -249,6 +261,7 @@ export class DecodedMedia extends EventTarget implements DeckMedia {
     this.playing = this.queued;
     this.queued = null;
     this.t0 += length;
+    this.from = 0;
     this.current = this.next;
     this.next = null;
     old.source.onended = null;
@@ -332,14 +345,15 @@ export class DecodedMedia extends EventTarget implements DeckMedia {
     if (this.destroyed) return;
     this.advance();
     const to = Math.min(Math.max(0, Number.isFinite(t) ? t : 0), lengthOf(this.current));
-    this.dispatch("seeking");
     if (this.playing) {
       // From memory: no buffering, so it restarts at once, and the next track is scheduled again from there.
-      this.startAt(this.context.currentTime + LEAD_S, Math.round(to * this.current.buffer.sampleRate), 0);
+      this.start(this.context.currentTime + LEAD_S, Math.round(to * this.current.buffer.sampleRate), 0);
     } else {
       this.pos = to;
       this.isEnded = false;
     }
+    // Told once it has moved: an <audio> already reports the new time on "seeking", and an open comment reads it then (#951).
+    this.dispatch("seeking");
     this.dispatch("seeked");
     this.dispatch("timeupdate");
   }

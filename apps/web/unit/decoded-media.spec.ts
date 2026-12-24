@@ -71,3 +71,43 @@ test("a track that ends with nothing scheduled after it has ended", () => {
   expect(media.paused).toBe(true);
   expect(media.currentTime).toBe(2);
 });
+
+/** Logs the event and the time the media reports in it, as a listener on the page reads it. */
+function logTimes(media: DecodedMedia) {
+  const log: [string, number][] = [];
+  for (const type of ["seeking", "timeupdate", "seeked"]) media.addEventListener(type, () => log.push([type, media.currentTime]));
+  return log;
+}
+
+test("a seek while paused reports where it lands from its first event, as an <audio> does (#951)", () => {
+  const { context } = fakeContext();
+  const media = new DecodedMedia(context as unknown as AudioContext, track("a", 20));
+  const log = logTimes(media);
+  media.currentTime = 15;
+  expect(log).toEqual([["seeking", 15], ["seeked", 15], ["timeupdate", 15]]);
+});
+
+test("a seek while playing reports where it lands, not the moment before it that the start is scheduled ahead by (#951)", () => {
+  const { context, sources } = fakeContext();
+  const media = new DecodedMedia(context as unknown as AudioContext, track("a", 20));
+  void media.play();
+  context.currentTime = 5;
+  const log = logTimes(media);
+  media.currentTime = 15;
+  expect(log[0]).toEqual(["seeking", 15]);
+  expect(log.map(([, time]) => time)).toEqual(log.map(() => 15));
+  // Then it runs on from there, in step with the sound.
+  context.currentTime = sources[1].startedAt + 2;
+  expect(media.currentTime).toBeCloseTo(17, 6);
+  media.destroy();
+});
+
+test("the hand-over's time runs up to the matched frame, never ahead of the sound", () => {
+  const { context } = fakeContext();
+  const media = new DecodedMedia(context as unknown as AudioContext, track("a", 20));
+  const { gain } = context.createGain() as unknown as { gain: Record<string, unknown> };
+  Object.assign(gain, { setValueAtTime() {}, linearRampToValueAtTime() {} });
+  media.startAt(0.1, 5 * RATE, 0.01);
+  expect(media.currentTime).toBeCloseTo(4.9, 6);
+  media.destroy();
+});
