@@ -1,6 +1,8 @@
 import "client-only";
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { LoopIcon } from "@/components/loop-icon";
+import { CommentAvatar } from "@/components/comment-avatar";
+import { authorKey, type Avatar } from "@/lib/avatar-rules";
 import { Button, cx, ErrorText, Input, Tag } from "@/components/ui";
 import { changeComment, deleteComment, postComment } from "@/app/comment-actions";
 import { checkBody, formatCommentTime, isNewReply, MAX_BODY, MAX_NAME, RESOLVE_INVITE, type CommentRow } from "@/lib/comment-rules";
@@ -50,6 +52,7 @@ export function CommentItem({
   onStart,
   onDone,
   loop,
+  avatars,
   versionTag,
   thread,
   isNew = false,
@@ -64,6 +67,8 @@ export function CommentItem({
   onDone: (change: "resolved" | "reopened" | "deleted") => void;
   /** Loops this range comment's stretch (#548); null where it can't (a point, a reply, past the end of the version playing). */
   loop?: CommentLoop | null;
+  /** Everyone's letters and colour, by `authorKey` (#741). */
+  avatars: Readonly<Record<string, Avatar>>;
   /** The comment's version ("v2"), shown first where the list mixes versions (Open, #102). */
   versionTag?: string;
   /** A top-level comment's thread (#266); none for a reply. */
@@ -87,6 +92,8 @@ export function CommentItem({
   const resolved = c.resolved_at !== null;
   const reply = c.parent_id !== null;
   const deleted = c.deleted_at !== null;
+  // None on a deleted comment, whose author is gone, or for a first comment posted while the page was loading.
+  const avatar = deleted ? undefined : avatars[authorKey(c)];
   const [replying, setReplying] = useState(false);
   const replyRef = useRef<HTMLButtonElement>(null);
 
@@ -215,6 +222,7 @@ export function CommentItem({
             <LoopIcon size={14} />
           </button>
         )}
+        {avatar && <CommentAvatar avatar={avatar} />}
         {deleted ? (
           <span className="text-sm text-subtle">Comment deleted</span>
         ) : (
@@ -386,6 +394,7 @@ export function CommentItem({
                   onSelect={onSelect}
                   onStart={onStart}
                   onDone={onDone}
+                  avatars={avatars}
                   isNew={isNewReply(r, c)}
                 />
               ))}

@@ -2,6 +2,7 @@ import "client-only";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { Button, Card, cx, ErrorText, Switch } from "@/components/ui";
 import { CommentItem, focusIfLost, type CommentLoop } from "@/components/comment-item";
+import type { Avatar } from "@/lib/avatar-rules";
 import { changeComment, resolveAllComments } from "@/app/comment-actions";
 import {
   commentActions,
@@ -41,6 +42,7 @@ type Version = ViewVersion & { name: string };
 export function CommentList({
   versions,
   byVersion,
+  avatars,
   playerVersionId,
   currentId,
   viewer,
@@ -56,6 +58,8 @@ export function CommentList({
 }: {
   versions: readonly Version[];
   byVersion: Readonly<Record<string, readonly CommentRow[]>>;
+  /** Everyone's letters and colour, by `authorKey` (#741). */
+  avatars: Readonly<Record<string, Avatar>>;
   /** The version on screen in the player. */
   playerVersionId: string;
   /** The track's current version (#90): tagged in the group labels, and decides a client's Resolve (#249). */
@@ -186,6 +190,7 @@ export function CommentList({
         c={c}
         active={c.id === activeId}
         actions={actions}
+        avatars={avatars}
         thread={{
           replies: thread,
           replyActions: (r) => commentActions(r, viewer, current),
