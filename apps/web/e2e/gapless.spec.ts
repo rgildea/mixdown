@@ -191,3 +191,36 @@ test("a version picked in the player still hands over to its decoded copy (#878)
   await page.getByTestId("play-pause").click();
   await expect.poll(() => decoded(page), { timeout: 10_000 }).toBe(true);
 });
+
+test("a seek on the decoded copy moves an open comment to where it landed, paused and playing (#951)", async ({ page }) => {
+  const stamp = Date.now();
+  await signIn(page, DEV);
+  const path = await newProject(page, `Gapless draft ${stamp}`);
+  const trackA = await addTrack(page, path, `Draft A ${stamp}`, tone(0, 30));
+  await addTrack(page, path, `Draft B ${stamp}`, tone(0, 3));
+
+  await page.goto(`${path}?track=${trackA}`);
+  await page.getByTestId("play-pause").click();
+  await expect.poll(() => decoded(page), { timeout: 10_000 }).toBe(true);
+  const paused = () => page.evaluate(() => (window as Win).__mixdownDeck!.getSnapshot().audio.paused);
+  await page.getByTestId("play-pause").click();
+  await expect.poll(paused).toBe(true);
+
+  await page.getByLabel("Comment", { exact: true }).focus();
+  const draftTime = page.getByTestId("draft-time");
+  await expect(draftTime).toContainText(/0:0\d/);
+  const clickAt = async (fraction: number) => {
+    const wave = page.getByTestId("waveform");
+    const box = (await wave.boundingBox())!;
+    await wave.click({ position: { x: box.width * fraction, y: box.height / 2 } });
+  };
+  await clickAt(0.5);
+  await expect(draftTime).toContainText(/0:1[45]/);
+
+  await page.getByTestId("play-pause").click();
+  await expect.poll(paused).toBe(false);
+  await clickAt(0.7);
+  await expect(draftTime).toContainText(/0:2[01]/);
+  expect(await paused()).toBe(false);
+  expect(await decoded(page)).toBe(true);
+});
