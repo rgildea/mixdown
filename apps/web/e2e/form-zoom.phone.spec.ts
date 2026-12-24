@@ -33,7 +33,7 @@ async function zoomingFields(page: Page) {
   );
 }
 
-test("on a phone, no text field is small enough for iOS to zoom into, and Edit details fits the screen", async ({ page, browser }) => {
+test("on a phone, no text field is small enough for iOS to zoom into, and Edit details fits the screen", { tag: "@webkit" }, async ({ page, browser }) => {
   test.slow(); // two uploads, two browsers
   expect(await page.evaluate(() => matchMedia("(any-pointer: coarse)").matches)).toBe(true);
 

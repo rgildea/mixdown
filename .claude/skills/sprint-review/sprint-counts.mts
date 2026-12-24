@@ -120,10 +120,10 @@ const filters: [string, Issue[]][] = [
 // CI times (#841). One attempt of a CI run counts when it ran all of E2E and wasn't cancelled. Its time is what a PR
 // waits: from its first job's start to its last job's end. Up to Sprint 18 that was one job; since #766 E2E runs in two
 // parallel jobs between two short ones. A re-run of only one part isn't a full run, so it isn't in the table, but a test
-// that flaked in it is still listed. Since #914 a third job repeats a PR's new and changed tests. It shares the parts'
+// that flaked in it is still listed. #916 added a job that runs some of the tests in WebKit. Since #914 a third job repeats a PR's new and changed tests. It shares the parts'
 // steps but skips "E2E", so it's left out by name; any other new job with that step stops the script.
 const SLOW_MIN = 10;
-const E2E_JOBS = ["Checks, build, pgTAP and E2E", "Checks, pgTAP and E2E part 1", "E2E part 2"];
+const E2E_JOBS = ["Checks, build, pgTAP and E2E", "Checks, pgTAP and E2E part 1", "E2E part 2", "E2E in WebKit"];
 const OTHER_JOBS = ["Full-size preview encodes", "Repeat new and changed E2E tests"];
 type Attempt = { full: boolean; green: boolean; minutes: number; flaky: string[]; url: string };
 

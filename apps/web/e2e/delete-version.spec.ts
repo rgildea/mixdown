@@ -121,7 +121,7 @@ test("the engineer deletes the wrong upload: its audio goes, the latest is curre
   await ctx.close();
 });
 
-test("keyboard focus follows the delete confirm: to its heading, back to the delete button, and on after a delete (#901)", async ({ page }) => {
+test("keyboard focus follows the delete confirm: to its heading, back to the delete button, and on after a delete (#901)", { tag: "@webkit" }, async ({ page }) => {
   const title = `Focus ${Date.now()}`;
   await signIn(page, DEV);
   const track = await adminCreateTrack(DEV, title);

@@ -41,7 +41,7 @@ async function messageIn(page: Page) {
   return value;
 }
 
-test("the studio's message shows to the client under the title, belongs to its link, and can be removed", async ({
+test("the studio's message shows to the client under the title, belongs to its link, and can be removed", { tag: "@webkit" }, async ({
   page,
   browser,
 }) => {
@@ -198,7 +198,7 @@ test("comments and reviews off: the composer is a line, earlier comments are rea
   await ctx.close();
 });
 
-test("the link's settings can be set before it exists and go with Create link (#619)", async ({ page, browser }) => {
+test("the link's settings can be set before it exists and go with Create link (#619)", { tag: "@webkit" }, async ({ page, browser }) => {
   await signIn(page, DEV);
   const title = `Before ${Date.now()}`;
   const track = await adminCreateTrack(DEV, title);
