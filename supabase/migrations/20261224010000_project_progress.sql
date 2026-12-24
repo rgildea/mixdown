@@ -1,6 +1,8 @@
 -- How far each of a studio's projects is, in one call (ADR 0020 "derived, not stored", #229). The Projects list asked
 -- project_review_status() once per project; this asks it for them all, so "approved" and "changes requested" keep one
 -- definition, and adds when anything last happened. The stage and whose turn it is are lib/stage-rules.ts.
+-- Security definer for speed only: with 300 projects and 3,000 tracks, RLS on every subquery takes it from about 0.8 s
+-- to 1.9 s. So the is_member() check is what keeps other studios out.
 
 create function public.project_progress(p_workspace_id uuid, p_archived boolean)
 returns table (project_id uuid, reviewable integer, approved integer, changes integer, updated_at timestamptz)

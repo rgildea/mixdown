@@ -97,8 +97,8 @@ export async function loadProjects(workspaceId: string, archived: boolean): Prom
 
 /**
  * The track sheet of projects (#199): on the Projects page grouped by whose turn it is (#229, mockup list A), each row
- * with its stage and, under it, the next step. The archived list has no groups and no next steps, only stages; its
- * `action` adds a last column (Unarchive). On a phone (#697) the row is the title, then artist and track count, then
+ * with its stage and, under it, the next step. The archived list has no groups, next steps or open comment
+ * counts, only stages: nothing there is waiting on anyone. Its `action` adds a last column (Unarchive). On a phone (#697) the row is the title, then artist and track count, then
  * the stage and its line.
  */
 export function ProjectsTable({
