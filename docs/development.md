@@ -142,7 +142,7 @@ it up, or to change the address, from the repo root on a branch with an open PR:
    ```
    This writes `supabase/.env.preview` (encrypted, committed) and `supabase/.env.keys` (the key, ignored by git: never
    commit it).
-2. Give the key to the Supabase project, once: `npx supabase secrets set --env-file supabase/.env.keys --project-ref <project-ref>`.
+2. Give the key to the Supabase project, once: `npx supabase secrets set --env-file supabase/.env.keys --remote=<project-ref>`.
 3. Check that the file shows `encrypted:` and no plain address, then commit and push only `supabase/.env.preview`.
 4. Close and reopen the PR for a fresh branch, and sign in on its preview.
 Keep `supabase/.env.keys` in 1Password: without it, step 1 makes a new key and step 2 has to run again.
