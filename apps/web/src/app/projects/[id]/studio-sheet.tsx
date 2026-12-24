@@ -21,7 +21,6 @@ import {
 } from "@/components/sortable";
 import { ChangeRequests } from "@/components/change-requests";
 import { useTrackActions, type TrackActionsProps } from "./track-actions";
-import { useTrackUpload } from "../track-uploads";
 import { TrackTitle, requestRename } from "./track-title";
 import { reorderTracks } from "@/app/project-actions";
 import { DropNotices, NewTracksSlot, useTargetDrop } from "./project-drop";
@@ -319,11 +318,12 @@ function TrackRow({
   };
   // Move up / Move down (#699): the same save as a drop, for a pointer that can't drag.
   const moves = useMoveItems(place, count, move, busy);
-  const { uploadIconButton, menu, status, hidden } = useTrackActions({ projectId, trackId: t.id, title: t.title, ...t.actions }, { rename, moves });
+  const { uploadIconButton, menu, status, hidden, busy: uploading, fileName } = useTrackActions({ projectId, trackId: t.id, title: t.title, ...t.actions }, { rename, moves });
   // Files dragged from the desktop over this row (#329): its next version, or refused.
   const drop = useTargetDrop(rowTarget(t.id));
-  // A track made from a dropped file shows the file's name in place of "No mix yet" until it's uploaded (329-progress).
-  const { fileName } = useTrackUpload(t.id);
+  // A track's first upload shows in place of "No mix yet", with a dropped file's name (329-progress), until its mix is
+  // here (#950); a dropped file's failed upload too.
+  const firstUpload = !t.playable && (uploading || fileName !== undefined);
   // The version, open-comment count and change requests are the server's: Make current refreshes the page (ADR 0022).
   const { version, openComments: open } = t;
   const sortable = useSortable({ id: t.id });
@@ -381,7 +381,7 @@ function TrackRow({
                   ),
             )}
             below={
-              fileName && !t.playable ? undefined : (
+              firstUpload ? undefined : (
                 <>
                     {/* "v2 · 3:57 · 2 versions · 1 open comment" (#621): the old VERSION and OPEN CMTS columns. A withdrawn
                         approval goes on its own line under it, so the version and count always show. */}
