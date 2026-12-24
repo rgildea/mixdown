@@ -3,7 +3,7 @@ name: CI
 # Lint, typecheck, unit tests and build, while the local stack (Supabase + Mailpit + RustFS in Docker on
 # the runner) starts in the background (#442); then pgTAP, the generated database types (#719) and Playwright against
 # it. Issue #71. E2E is split over two jobs, each with its own build and stack (#766): "What changed?" decides what runs,
-# the two test jobs run side by side, and the last job, the required check, passes only if they did.
+# those two and a third that runs some of the tests in WebKit (#916) run side by side, and the last job, the required check, passes only if they did.
 #
 # Runs on every pull request (each push to a PR branch) and on every push to main. Not on every branch
 # push as well: that would run the same commit twice for each PR push.
@@ -357,19 +357,6 @@ jobs:
           E2E_SERVER: start
           E2E_PART: ${{ matrix.part }}
         run: npm run test:e2e
-
-      - name: SURVEY repeat webkit
-        if: matrix.part == 'webkit'
-        working-directory: apps/web
-        env:
-          E2E_SERVER: start
-          E2E_PART: webkit
-        run: npx playwright test --repeat-each 10 --retries 0 --max-failures 0 --reporter list
-
-      - name: SURVEY apt
-        if: ${{ !cancelled() && matrix.part == 'webkit' }}
-        working-directory: apps/web
-        run: time npx playwright install --with-deps webkit
 
       # Playwright gives each repeat its own worker process, so copies of a test run side by side as different users.
       # Serial tests go after, one at a time; --no-deps, or Playwright would run all of chromium first.

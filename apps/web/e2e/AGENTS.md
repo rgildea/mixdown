@@ -14,6 +14,8 @@ locally (`test:e2e` refuses the whole suite outside CI unless `E2E_ALL=1`); CI r
   `test.describe.configure({ mode: "parallel" })`, so they spread over the workers.
 - `signIn()` reuses each user's first session in a worker; tests of the sign-in flow itself use `requestMagicLink()`.
 - Light theme: the `mixdown-theme=light` cookie (`colorScheme` only matters under System).
+- A test that checks where focus is in a dialog also runs in WebKit: tag it, `test("…", { tag: "@webkit" }, async …)`, unless it
+  plays audio (#916, `docs/development.md`).
 - `getByRole("alert")` also matches Next's route announcer; use text locators.
 - Security rules are tested against the raw Supabase API too, not only through the UI (see `invites.spec.ts`).
 - CI runs each test a PR adds or changes ten times without retries, copies side by side (#914). So a test must pass when

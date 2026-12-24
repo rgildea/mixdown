@@ -538,14 +538,14 @@ Run from the repo root.
 ## CI
 `.github/workflows/ci.yml` runs on every pull request that isn't a draft and every push to `main`: `npm ci`,
 `npm run check`, `npm run build`, `npm run db:test`, the database types check, `npm run test:parity` and
-`npm run test:e2e` (Chromium). The stack-free steps come first
+`npm run test:e2e` (Chromium, and the dialog focus tests in WebKit too). The stack-free steps come first
 so they fail fast.
-- It's four jobs (#766), or five when a PR changes E2E tests. "What changed?" decides what runs. Then two run side by side, each with its own build and local
-  stack: "Checks, pgTAP and E2E part 1", and "E2E part 2", which also runs the `serial` project. Last, "Checks, build,
+- It's five jobs (#766), or six when a PR changes E2E tests. "What changed?" decides what runs. Then three run side by side, each with its own build and local
+  stack: "Checks, pgTAP and E2E part 1", "E2E part 2", which also runs the `serial` project, and "E2E in WebKit" (below). Last, "Checks, build,
   pgTAP and E2E" passes only if they did: it's the check `main`'s ruleset requires, and the one "a green run" means below.
 - `E2E_PART=1` or `2` picks the half. `apps/web/e2e/parts.ts` deals the spec files out by number of tests, so a new file
   needs no setup. A failure in one part doesn't stop the other.
-- When a PR adds or changes an E2E test, one more job, "Repeat new and changed E2E tests", runs beside those two, with its
+- When a PR adds or changes an E2E test, one more job, "Repeat new and changed E2E tests", runs beside those three, with its
   own build and stack (#914). It runs only those tests, ten times each without retries, and one failure turns the run
   red: a flaky test is caught before it merges. The run's "Repeated E2E tests" notice names them.
   - A test counts as changed when a line inside its `test(...)` call changed (`apps/web/scripts/changed-tests.mts`).
@@ -555,6 +555,19 @@ so they fail fast.
   - With more than 20 such tests, each runs fewer times, about 200 runs in all (50 tests: 4 times each). At the 2 s a run
     measured over the whole suite that is about 7 minutes, so such a PR may wait a minute or two longer. Serial tests
     run one at a time and take about 4 s a run.
+- "E2E in WebKit" runs the tests tagged `@webkit` in WebKit, the engine behind Safari, as well as in Chromium (#916):
+  `dialog.spec.ts` and each test that checks where keyboard focus is in a dialog when it opens, changes step, saves or closes.
+  - WebKit can't start with the runner's own libraries, so `scripts/webkit-server.sh` runs it from Playwright's Docker
+    image, at the version in `node_modules`, and the tests connect to it.
+  - The "Repeat" job repeats a changed test in Chromium only.
+  - To run one yourself on a Mac, from `apps/web`: `npx playwright install webkit` once, then
+    `E2E_PART=webkit npx playwright test e2e/dialog.spec.ts`. On Linux, `scripts/webkit-server.sh` prints the command.
+  - Left out: "two guests review a 2-track project" (`review.spec.ts`). It checks focus in the Submit review dialog, but it also plays audio,
+    and WebKit on Linux says nothing about playback in Safari. Every other dialog focus test runs there.
+  - **What a green run doesn't prove about Safari.** This is WebKit built for Linux, not Safari on a Mac or an iPhone. Checked on
+    2026-12-24 (WebKit 26.6): a clicked button takes focus, and Tab reaches links. Safari on a Mac does neither by
+    default, so a bug that starts from a click that leaves focus nowhere can pass here. Nor does it cover audio playback, the on-screen keyboard
+    and zoom on an iPhone, VoiceOver, or an older Safari. Those still need a check by hand.
 - `npm run db:start` (the same local stack, in Docker on the runner, ~65 s) starts in the background right after
   `npm ci` and runs alongside check and build (#442). "Wait for local stack" joins it before pgTAP: it prints the
   stack's whole output and fails the job if `db:start` failed, or hasn't finished 5 minutes after check and build
@@ -596,12 +609,12 @@ so they fail fast.
   images are pulled each run: caching them was measured slower than pulling (PR #126). A full run takes 6.4 to 8.0
   minutes, depending on the runner GitHub gives it (`docs/spikes/2026-12-22-split-e2e.md`).
 - When a step fails, or an E2E test is flaky (fails, then passes on its retry, which leaves the run green), the
-  Playwright HTML report and test results are uploaded as the `playwright-report-<attempt>-part-<1|2>` artifact on the run
+  Playwright HTML report and test results are uploaded as the `playwright-report-<attempt>-part-<1|2|webkit>` artifact on the run
   (Actions → the run → Artifacts; a flaky run also gets a "Flaky E2E" warning). Open it with
   `npx playwright show-report <folder>`. A failed attempt saves a screenshot of the page; the retry records a trace
   (#421).
 - Every run with E2E, green or not, also uploads Playwright's JSON results (per-test times) as the
-  `e2e-results-<attempt>-part-<1|2>` artifact, kept 14 days, and puts each project's wall time on the run as an "E2E timings"
+  `e2e-results-<attempt>-part-<1|2|webkit>` artifact, kept 14 days, and puts each project's wall time on the run as an "E2E timings"
   notice. `python3 docs/specs/441-ci-timings/scripts/results-timings.py
   <results.json>...` prints each project's wall time (`serial` included), the slowest files and tests, and the median
   over several runs: the before/after numbers a Leaner CI PR quotes (#499). The same step warns on the run when E2E goes
