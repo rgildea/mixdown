@@ -6,6 +6,8 @@ import { formatCommentTime, formatTimecode, rangeFromDrag } from "@/lib/comment-
 import { barHeights } from "@/lib/loudness-rules";
 import { seekTo, skip, togglePlay, TimeReadout, useMediaTime } from "@/components/transport";
 import { onThemeChange } from "@/components/theme-events";
+import { avatarBg, avatarFill } from "@/components/comment-avatar";
+import type { Avatar } from "@/lib/avatar-rules";
 import type { DeckMedia } from "@/components/decoded-media";
 
 /** What the player says when the version on screen can't play (#38), and Try again where a retry can help. */
@@ -19,6 +21,8 @@ export type Marker = {
   endMs?: number | null;
   label: string;
   resolved?: boolean;
+  /** Its author's letters and colour (#741); none on a deleted comment kept for its replies. */
+  avatar?: Avatar;
 };
 
 type Props = {
@@ -58,18 +62,39 @@ function token(el: Element, name: string) {
 
 const pct = (ms: number, durationMs: number) => `${Math.min(100, Math.max(0, (ms / durationMs) * 100))}%`;
 
-/** A comment pin: 10×14, flat top, pointed bottom. Hollow for the unsaved draft. */
-function Pin({ hollow, active, resolved }: { hollow?: boolean; active?: boolean; resolved?: boolean }) {
+/** The unsaved draft's pin: 10×14, flat top, pointed bottom, hollow. */
+function DraftPin({ active }: { active: boolean }) {
   return (
     <svg width="10" height="14" viewBox="0 0 10 14" aria-hidden="true" className="block">
       <path
-        d={hollow ? "M2 .75h6c.7 0 1.25.55 1.25 1.25v7.6L5 13.05.75 9.6V2c0-.7.55-1.25 1.25-1.25Z" : "M2 0h6a2 2 0 0 1 2 2v8l-5 4-5-4V2a2 2 0 0 1 2-2Z"}
-        className={cx(
-          hollow ? "fill-surface-sunken stroke-[1.5]" : "",
-          hollow && (active ? "stroke-foreground" : "stroke-marker"),
-          !hollow && (active ? "fill-foreground" : resolved ? "fill-marker-resolved" : "fill-marker"),
-        )}
+        d="M2 .75h6c.7 0 1.25.55 1.25 1.25v7.6L5 13.05.75 9.6V2c0-.7.55-1.25 1.25-1.25Z"
+        className={cx("fill-surface-sunken stroke-[1.5]", active ? "stroke-foreground" : "stroke-marker")}
       />
+    </svg>
+  );
+}
+
+/**
+ * A saved comment's pin: the draft's shape and height, 16 wide so its author's letters can be read (#741), in their
+ * colour. Selected it's `foreground`, resolved grey, both with the letters.
+ */
+function Pin({ avatar, active, resolved }: { avatar?: Avatar; active: boolean; resolved?: boolean }) {
+  return (
+    <svg width="16" height="14" viewBox="0 0 16 14" aria-hidden="true" className="block">
+      <path
+        d="M2 0h12a2 2 0 0 1 2 2v8l-8 4-8-4V2a2 2 0 0 1 2-2Z"
+        className={active ? "fill-foreground" : resolved ? "fill-marker-resolved" : avatar ? avatarFill(avatar) : "fill-marker"}
+      />
+      {avatar && (
+        <text
+          x="8"
+          y="8.75"
+          textAnchor="middle"
+          className={cx("font-sans font-semibold", active ? "fill-background" : "fill-on-avatar", [...avatar.letters].length > 1 ? "text-[8px]" : "text-[10px]")}
+        >
+          {avatar.letters}
+        </text>
+      )}
     </svg>
   );
 }
@@ -338,7 +363,7 @@ export function WaveformPlayer({
                     data-end-ms={m.endMs}
                     className={cx(
                       "pointer-events-none absolute top-1.5 h-0.5 rounded-full",
-                      m.id === activeMarkerId ? "bg-foreground" : m.resolved ? "bg-marker-resolved" : "bg-marker/60",
+                      m.id === activeMarkerId ? "bg-foreground" : m.resolved ? "bg-marker-resolved" : cx("opacity-60", m.avatar ? avatarBg(m.avatar) : "bg-marker"),
                     )}
                     style={{ left: pct(m.atMs, durationMs), width: `calc(${pct(m.endMs, durationMs)} - ${pct(m.atMs, durationMs)})` }}
                   />
@@ -356,12 +381,12 @@ export function WaveformPlayer({
                 data-resolved={m.resolved ? "" : undefined}
                 onClick={() => onMarkerClick?.(m.id)}
                 className={cx(
-                  "absolute top-0 -ml-[5px] cursor-pointer transition-transform duration-[120ms] hover:-translate-y-0.5",
+                  "absolute top-0 -ml-2 cursor-pointer transition-transform duration-[120ms] hover:-translate-y-0.5",
                   m.id === activeMarkerId && "-translate-y-0.5",
                 )}
                 style={{ left: pct(m.atMs, durationMs) }}
               >
-                <Pin active={m.id === activeMarkerId} resolved={m.resolved} />
+                <Pin avatar={m.avatar} active={m.id === activeMarkerId} resolved={m.resolved} />
               </button>
             ))}
             {shownAt !== null && (
@@ -378,7 +403,7 @@ export function WaveformPlayer({
                 // Flipped: the pin stays on the time, the label grows to its left.
                 style={draftFlip ? { right: `calc(100% - ${pct(shownAt, durationMs)} - 5px)` } : { left: pct(shownAt, durationMs) }}
               >
-                <Pin hollow active={draftHighlighted} />
+                <DraftPin active={draftHighlighted} />
                 <span className="-mt-px font-mono text-xs font-medium leading-4 whitespace-nowrap text-accent-text">
                   {formatCommentTime(shownAt, shownEnd)}
                 </span>
