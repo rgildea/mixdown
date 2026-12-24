@@ -42,6 +42,16 @@
   --marker: #e8a54b; /* a comment's pin on the waveform rail */
   --marker-resolved: #7d776e; /* a resolved comment's pin (#115; 3:1 on the well and surface) */
 
+  /* Commenters (#741): one fill per person, never amber, which stays the draft's and the playhead's. The letters on a
+     fill, or on marker-resolved, are on-avatar (4.5:1); each fill is 3:1 on surface, surface-sunken and accent-surface. */
+  --avatar-1: #7fb2e5;
+  --avatar-2: #e58fb8;
+  --avatar-3: #63c2b0;
+  --avatar-4: #b79df0;
+  --avatar-5: #b3bf62;
+  --avatar-6: #d8906c;
+  --on-avatar: #000000;
+
   /* Feedback */
   --danger: #f08473; /* inline errors, destructive links */
   --danger-strong: #f7a99c; /* text on danger-surface */
@@ -86,7 +96,15 @@
   --waveform-rest: #857e73;
   --playhead: #b86e16;
   --marker: #b86e16;
-  --marker-resolved: #7d766b;
+  --marker-resolved: #7c756a;
+
+  --avatar-1: #23659c;
+  --avatar-2: #a83a72;
+  --avatar-3: #1c6e62;
+  --avatar-4: #6d4cb3;
+  --avatar-5: #5f6a16;
+  --avatar-6: #96492a;
+  --on-avatar: #ffffff;
 
   --danger: #b3261e;
   --danger-strong: #8c1d17;
@@ -129,7 +147,15 @@
     --waveform-rest: #857e73;
     --playhead: #b86e16;
     --marker: #b86e16;
-    --marker-resolved: #7d766b;
+    --marker-resolved: #7c756a;
+
+    --avatar-1: #23659c;
+    --avatar-2: #a83a72;
+    --avatar-3: #1c6e62;
+    --avatar-4: #6d4cb3;
+    --avatar-5: #5f6a16;
+    --avatar-6: #96492a;
+    --on-avatar: #ffffff;
 
     --danger: #b3261e;
     --danger-strong: #8c1d17;
@@ -194,6 +220,13 @@
   --color-playhead: var(--playhead);
   --color-marker: var(--marker);
   --color-marker-resolved: var(--marker-resolved);
+  --color-avatar-1: var(--avatar-1);
+  --color-avatar-2: var(--avatar-2);
+  --color-avatar-3: var(--avatar-3);
+  --color-avatar-4: var(--avatar-4);
+  --color-avatar-5: var(--avatar-5);
+  --color-avatar-6: var(--avatar-6);
+  --color-on-avatar: var(--on-avatar);
   --color-danger: var(--danger);
   --color-danger-strong: var(--danger-strong);
   --color-danger-surface: var(--danger-surface);

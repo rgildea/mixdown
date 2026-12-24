@@ -17,7 +17,7 @@ usually means a new token or a component prop, added here too.
 1. **The audio is the content.** The waveform is the largest, highest-contrast thing on a song page.
    Chrome around it stays quiet: no decoration, no illustrations, no gradients.
 2. **One amber.** `primary` is the meter backlight. It marks the one primary action in a view, the
-   playhead and (later) comment pins. If amber is everywhere, it means nothing.
+   playhead and the comment being written. If amber is everywhere, it means nothing.
 3. **Time is the shared language.** Engineers and clients talk in timecodes. Timecodes, versions,
    share links and file names are set in mono.
 4. **Lines, not depth.** Surfaces separate with 1px `line` borders. The only shadow is
@@ -71,8 +71,15 @@ check the theme.
 | `waveform-played` | `#ece7de` | `#1a1815` | Waveform bars left of the playhead |
 | `waveform-rest` | `#736d63` | `#857e73` | Waveform bars not yet played (3:1 on the well and `surface`) |
 | `playhead` | `#e8a54b` | `#b86e16` | The playhead line |
-| `marker` | `#e8a54b` | `#b86e16` | A comment's pin on the waveform rail (solid saved, hollow draft) |
-| `marker-resolved` | `#7d776e` | `#7d766b` | A resolved comment's pin (#115; 3:1 on the well and `surface`) |
+| `marker` | `#e8a54b` | `#b86e16` | The draft comment's pin on the waveform rail (hollow), and a deleted comment's, kept for its replies |
+| `marker-resolved` | `#7d776e` | `#7c756a` | A resolved comment's pin (#115; 3:1 on the well and `surface`) |
+| `avatar-1` | `#7fb2e5` | `#23659c` | Blue: a commenter's avatar and pins (#741), as the five below. Never a state |
+| `avatar-2` | `#e58fb8` | `#a83a72` | Pink |
+| `avatar-3` | `#63c2b0` | `#1c6e62` | Teal |
+| `avatar-4` | `#b79df0` | `#6d4cb3` | Violet |
+| `avatar-5` | `#b3bf62` | `#5f6a16` | Olive |
+| `avatar-6` | `#d8906c` | `#96492a` | Clay |
+| `on-avatar` | `#000000` | `#ffffff` | The letters on an avatar, a pin and `marker-resolved` |
 | `danger` | `#f08473` | `#b3261e` | Inline errors, destructive links |
 | `danger-strong` | `#f7a99c` | `#8c1d17` | Text on `danger-surface` |
 | `danger-surface` | `#2c1714` | `#fbeae7` | Error alerts, drop zone with a bad file |
@@ -100,7 +107,8 @@ The design system also defines tokens for features that don't exist yet (
 - State never rests on colour alone: errors have words, Approved (later) carries a check.
 - Contrast: body and meta text ≥ 4.5:1 on `background`, `surface` and `surface-sunken` in both themes;
   `playhead`, `line-active`, `waveform-rest`, `marker-resolved` and `focus-ring` ≥ 3:1 on `surface`, `surface-raised` (dialogs) and `surface-sunken`.
-  Check both themes when adding a token.
+  The letters on every `avatar-*` and on `marker-resolved` are ≥ 4.5:1, and each of those is ≥ 3:1 on `surface`,
+  `surface-sunken` and `accent-surface` (`unit/avatar-rules.spec.ts` checks). Check both themes when adding a token.
 
 ### Type
 
@@ -237,16 +245,23 @@ its own line and a long one is cut in the middle: its start ellipsed, its last 1
 tells two mixes apart) always shown. The live meter (#191) goes under the waveform well, the same on desktop and a phone (#526): two thin L/R bars, the scale beneath, then Peak, Short-term and Momentary in a row.
 Touch targets on a phone are 32 px at least (the review sheet's Approve / Request changes, the comment field).
 
-**Comment marks on the waveform** (#46). Three marks, told apart by shape rather than a new colour:
+**Comment marks on the waveform** (#46). Three marks, told apart by shape; colour only says who wrote a comment (#741):
 - **Playhead:** a solid 2px `playhead` line across the bars. We draw it ourselves (wavesurfer's cursor is off) so
   it layers above the draft line. The well is its own stacking context (`isolate`), so these layers never cover a
   menu or popover elsewhere on the page (#168).
-- **Saved comment:** a solid 10×14 `marker` pin on a rail above the well (never on the bars). The selected
-  comment's pin turns `foreground` and lifts 2px.
-- **Draft comment:** a hollow `marker` pin on the rail with its timecode beside it (mono, `accent-text`), plus a
+- **Saved comment:** a solid 16×14 pin on a rail above the well (never on the bars), in its author's avatar colour with
+  their letters (10px, 8px for two; #741). The selected comment's pin turns `foreground` (letters `background`) and lifts
+  2px; a resolved one is `marker-resolved`. A range's bar is its author's colour at 60%.
+- **Draft comment:** a hollow 10×14 `marker` pin on the rail with its timecode beside it (mono, `accent-text`), plus a
   1px dashed `foreground` line through the whole well. On the same time as the playhead, the playhead covers the
   bars and the dashes still show in the well's padding; the hollow pin is on the rail either way. Hovering the
   composer's time pill turns the draft pin `foreground` and lifts it.
+
+**Commenter avatars** (`src/components/comment-avatar.tsx`, `src/lib/avatar-rules.ts`, #741). An 18px circle before the
+author's name on every comment and reply: their letters in `on-avatar` on one of six `avatar-*` fills, the same as on their
+pins. A name's first letter; the second person with that initial gets two letters ("J.M." is JM, "Jan" is Ja) and never the
+same colour. Handed out in the order people first commented on the project, so the studio and every client see the same
+ones on every track. The letters carry the meaning, never the colour alone. No avatar on "Comment deleted".
 
 **Comment composer and list** (`src/components/version-review.tsx`). The composer is one bordered box (focus ring on the
 box, not the textarea). Focusing it starts a draft at the playhead and shows a segmented time pill (`1:23 | ×`,

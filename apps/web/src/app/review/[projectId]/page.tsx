@@ -6,7 +6,7 @@ import { getSessionUser } from "@/lib/auth";
 import { presignPlayback } from "@/lib/r2";
 import { VersionCard } from "@/components/version-card";
 import { ProjectPlayer, type NextTrack } from "@/components/project-player";
-import { getCommenter, getCurrentVersionCommentCounts, getTrackComments } from "@/lib/comments";
+import { getCommenter, getCurrentVersionCommentCounts, getProjectAvatars, getTrackComments } from "@/lib/comments";
 import { cx, EmptyState } from "@/components/ui";
 import { ClientPreviewLine, ReviewHeader } from "@/components/review-header";
 import { BetaFooter } from "@/components/terms-note";
@@ -104,7 +104,8 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
   // When it's signed (#432): the deck re-signs it once stale, even on a page restored by Back.
   const signedAt = new Date().getTime();
   const audioUrl = version ? (playKey ? await presignPlayback(playKey) : "") : null;
-  const comments = track && version ? await getTrackComments(track.id) : {};
+  const [comments, avatars] =
+    track && version ? await Promise.all([getTrackComments(track.id), getProjectAvatars(tracks.map((t) => t.id))]) : [{}, {}];
 
   const currentIds = tracks.flatMap((t) => (t.current_version_id ? [t.current_version_id] : []));
   const [reviewStatus, membership, commenter, counts, studio, linkSettings, emailStatus, delivery] = await Promise.all([
@@ -296,6 +297,7 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
               currentVersionId={current?.id ?? version.id}
               canSetCurrent={false}
               comments={comments}
+              avatars={avatars}
               commenter={commenter}
               postVariant="secondary"
               commentsOff={commentsOff}

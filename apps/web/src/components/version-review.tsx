@@ -41,6 +41,7 @@ import {
   type CommentRow,
   type CommentTimes,
 } from "@/lib/comment-rules";
+import { authorKey, type Avatar } from "@/lib/avatar-rules";
 import { postComment } from "@/app/comment-actions";
 import { makeCurrent as saveCurrent } from "@/app/version-actions";
 import { useOpenManageVersions } from "@/components/manage-versions-context";
@@ -191,6 +192,8 @@ type Props = {
   canSetCurrent: boolean;
   /** Every version's comments, by version id. */
   comments: Record<string, CommentRow[]>;
+  /** Every commenter's letters and colour in the project (#741), by `authorKey`. */
+  avatars: Record<string, Avatar>;
   /** Who posts: an engineer (profile name) or a client (the name from their last comment). */
   commenter: Commenter;
   /** "primary" where commenting is the view's main action (the client's listen page). */
@@ -257,6 +260,7 @@ export function VersionReview({
   currentVersionId,
   canSetCurrent,
   comments: initial,
+  avatars,
   commenter,
   postVariant,
   commentsOff = false,
@@ -604,6 +608,7 @@ export function VersionReview({
             atMs: c.at_ms,
             endMs: c.end_ms,
             label: pinLabel(c),
+            avatar: c.deleted_at === null ? avatars[authorKey(c)] : undefined,
             resolved: c.resolved_at !== null,
           },
         ],
@@ -1013,6 +1018,7 @@ export function VersionReview({
         className="xl:sticky xl:top-4 xl:max-h-[calc(100dvh-2rem)] xl:overflow-y-auto"
         versions={versions}
         byVersion={byVersion}
+        avatars={avatars}
         playerVersionId={version.id}
         currentId={currentVersionId}
         viewer={viewer}

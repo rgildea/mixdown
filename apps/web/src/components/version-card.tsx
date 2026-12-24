@@ -1,3 +1,4 @@
+import type { Avatar } from "@/lib/avatar-rules";
 import { VersionReview, type Version, type VersionDrop } from "@/components/version-review";
 import type { Commenter, CommentRow } from "@/lib/comment-rules";
 import { latestVersion } from "@/lib/version-rules";
@@ -15,6 +16,7 @@ export function VersionCard({
   currentVersionId,
   canSetCurrent,
   comments,
+  avatars,
   commenter,
   postVariant,
   commentsOff,
@@ -35,6 +37,8 @@ export function VersionCard({
   currentVersionId: string;
   canSetCurrent: boolean;
   comments: Record<string, CommentRow[]>;
+  /** Every commenter's letters and colour in the project (#741). */
+  avatars: Record<string, Avatar>;
   commenter: Commenter;
   postVariant: "primary" | "secondary";
   /** The client's link has comments and reviews off (#230, #639): no composer, and their own comments are read only. */
@@ -121,6 +125,7 @@ export function VersionCard({
       currentVersionId={currentVersionId}
       canSetCurrent={canSetCurrent}
       comments={comments}
+      avatars={avatars}
       commenter={commenter}
       postVariant={postVariant}
       commentsOff={commentsOff}
