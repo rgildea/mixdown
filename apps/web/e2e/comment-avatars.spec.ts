@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { clientPage, engineerShares } from "./share";
 import { adminAddTrack, adminAddVersion, adminSql } from "./tamper";
+import { trackIdOf } from "./projects";
 import { DEV } from "./users";
 
 // Commenter avatars (#741). Every edge case of the letters and colours is in unit/avatar-rules.spec.ts; this proves the
@@ -42,6 +43,11 @@ test("each commenter has one letter and colour, in the list and on the pins, for
     `insert into public.comments (track_id, version_id, at_ms, body, author_user_id, author_name)
      select t.id, v.id, 0, 'On another track', t.created_by, 'R.G.' from public.tracks t join public.versions v on v.track_id = t.id where t.id = '${other}'`,
   );
+  // Theirs too, on this track: a range, whose bar takes their colour.
+  adminSql(
+    `insert into public.comments (track_id, version_id, at_ms, end_ms, body, author_user_id, author_name)
+     select t.id, v.id, 2000, 3500, 'Ride this', t.created_by, 'R.G.' from public.tracks t join public.versions v on v.track_id = t.id where t.id = '${trackIdOf(trackUrl)}'`,
+  );
   const jo = await clientPage(browser);
   await clientComments(jo.page, sharePath, "Jo", 1, "Vocal too loud");
   const jm = await clientPage(browser);
@@ -51,7 +57,9 @@ test("each commenter has one letter and colour, in the list and on the pins, for
   await jo.page.reload();
   await page.goto(trackUrl);
   for (const p of [jo.page, page]) {
-    await expect(p.getByTestId("comment-pin")).toHaveCount(2);
+    await expect(p.getByTestId("comment-pin")).toHaveCount(3);
+    await expectMarks(p, "Ride this", "R", 1);
+    expect(await p.getByTestId("comment-range").evaluate((b) => getComputedStyle(b).backgroundColor)).toBe(await fill(p, "Ride this"));
     await expectMarks(p, "Vocal too loud", "J", 2);
     await expectMarks(p, "Snare too quiet", "JM", 3);
   }

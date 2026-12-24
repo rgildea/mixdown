@@ -16,6 +16,10 @@ test("a person gets their name's first letter, and the colours go round in order
   expect(assignAvatars([])).toEqual({});
 });
 
+test("an accent stored as its own character stays on its letter", () => {
+  expect(letters("\u00c9lodie".normalize("NFD"), "\u00c9lodie".normalize("NFD"))).toEqual(["\u00c9", "\u00c9l"]);
+});
+
 test("one person has one avatar, however many comments and whatever name they post under later", () => {
   const [a, b] = people("Jo", "Ana");
   const avatars = assignAvatars([a, b, a, { ...a, author_name: "Studio X" }]);

@@ -46,7 +46,8 @@ export function assignAvatars(comments: readonly Author[]): Record<string, Avata
 
 /** The letters a name can have, best first: "J"; then first and last initial, "JM"; then "Ja", "Jm" from the name itself. */
 function letterOptions(name: string): string[] {
-  const words = name.match(/[\p{L}\p{N}]+/gu);
+  // NFC: an accent typed as its own character stays part of its letter.
+  const words = name.normalize("NFC").match(/[\p{L}\p{N}]+/gu);
   // A name with no letter or digit in it (an emoji): its first character.
   if (!words) return [[...name.trim()][0]];
   const first = upper([...words[0]][0]);
