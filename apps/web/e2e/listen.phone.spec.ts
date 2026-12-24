@@ -77,9 +77,10 @@ test("a client's album on a phone: one-row transport, tap to play and seek, Next
   await expect(client.getByRole("button", { name: "Previous track" })).toBeDisabled(); // the first track
   await expect(client.getByTestId("player-time").filter({ visible: true })).toHaveText("0:00 / 0:06");
 
-  // Targets: Play 44 px; Next, Match and its readout 36; the review sheet's verdicts and the comment field 32.
+  // Targets: Play 44 px; Match and its readout 36; Next, Loop (#548), the review sheet's verdicts and the comment field 32.
   expect(await height(playButton(client))).toBe(44);
-  expect(await height(client.getByTestId("next-track"))).toBe(36);
+  expect(await height(client.getByTestId("next-track"))).toBe(32);
+  expect(await height(client.getByTestId("loop"))).toBe(32);
   expect(await height(client.getByTestId("match-loudness"))).toBe(36);
   expect(await height(client.getByTestId("match-readout"))).toBe(36);
   // Download (#92): an icon button on the head row, beside the picker (#226 B), finger-sized, still named Download.

@@ -1,7 +1,7 @@
 import "client-only";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { Button, Card, cx, ErrorText, Switch } from "@/components/ui";
-import { CommentItem, focusIfLost } from "@/components/comment-item";
+import { CommentItem, focusIfLost, type CommentLoop } from "@/components/comment-item";
 import type { Avatar } from "@/lib/avatar-rules";
 import { changeComment, resolveAllComments } from "@/app/comment-actions";
 import {
@@ -52,6 +52,7 @@ export function CommentList({
   onShowResolved,
   activeId,
   onSelect,
+  loopFor,
   onDeleted,
   className,
 }: {
@@ -71,6 +72,8 @@ export function CommentList({
   onShowResolved: (on: boolean) => void;
   activeId: string | null;
   onSelect: (c: CommentRow) => void;
+  /** A comment's loop control (#548), null where it has no range to loop. */
+  loopFor: (c: CommentRow) => CommentLoop | null;
   onDeleted: (id: string) => void;
   /** The two-pane layout's sticky, scrolling pane (#471). */
   className?: string;
@@ -198,6 +201,7 @@ export function CommentList({
           invite: !viewer.moderator && mine && studioReplied && actions.resolve,
         }}
         onSelect={() => onSelect(c)}
+        loop={loopFor(c)}
         onStart={() => around.current.set(c.id, neighbours(c.id))}
         onDone={(change) => {
           if (change === "deleted") {

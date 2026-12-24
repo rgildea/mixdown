@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { cx } from "@/components/ui";
+import { LoopIcon } from "@/components/loop-icon";
 import type { PlaybackDeck } from "@/components/playback-deck";
 import { formatTimecode } from "@/lib/comment-rules";
 import type { DeckMedia } from "@/components/decoded-media";
@@ -157,9 +158,9 @@ const VolumeIcon = ({ muted }: { muted: boolean }) => (
 );
 
 const roundButton = "inline-flex shrink-0 items-center justify-center rounded-full transition-colors duration-[120ms]";
-/** Play is 44 px everywhere; Previous / Next are 36 px on a phone, so Match fits beside them at 390 px. */
+/** Play is 44 px everywhere; Previous / Next and Loop are 32 px on a phone, side by side, so Match fits beside them at 390 px. */
 const playSize = "size-control-lg";
-const skipSize = "size-control-lg max-sm:size-control";
+const skipSize = "size-control-lg max-sm:size-8";
 
 /**
  * Previous or Next: opens that track in place (#432), and the page's deck carries playback into it (or stays paused).
@@ -190,6 +191,36 @@ function SkipTrack({ dir, track }: { dir: "prev" | "next"; track: TrackLink | nu
   );
 }
 
+/** Loop on the transport (#548): `on` while it loops; `range` is the marked range ("0:42–0:58"), null without one. */
+export type LoopControl = { on: boolean; range: string | null; onToggle: () => void };
+
+/**
+ * Loops the marked range (#548). On, it's filled and ringed as well as amber, so colour isn't the only sign. Without a
+ * range it's off by `aria-disabled`, not `disabled`: Escape clears the range, and focus on the button must survive that.
+ */
+function LoopButton({ loop }: { loop: LoopControl }) {
+  const off = loop.range === null;
+  return (
+    <button
+      type="button"
+      aria-label="Loop"
+      aria-pressed={loop.on}
+      aria-disabled={off}
+      title={off ? "Drag on the waveform to mark a range to loop" : `Loop ${loop.range}`}
+      onClick={() => !off && loop.onToggle()}
+      data-testid="loop"
+      className={cx(
+        roundButton,
+        "size-control max-sm:size-8",
+        off ? "cursor-default text-faint" : "cursor-pointer",
+        !off && (loop.on ? "bg-accent-surface text-accent-text ring-1 ring-accent-line ring-inset" : "text-foreground hover:bg-surface-raised"),
+      )}
+    >
+      <LoopIcon />
+    </button>
+  );
+}
+
 /** The time beside Play on desktop, or in the waveform's corner on a phone (mockup 105-b). */
 export function TimeReadout({
   audio,
@@ -211,7 +242,7 @@ export function TimeReadout({
 
 /**
  * The player's own transport (#105 B, the transport row of #226), replacing the browser's audio bar: Previous / Play /
- * Next (44 px) on an album, Play alone on a single; the time beside them (desktop; on a phone it's in the waveform's
+ * Next (44 px) on an album, Play alone on a single; Loop (#548); the time beside them (desktop; on a phone it's in the waveform's
  * corner); a volume slider (desktop: a phone's buttons set its volume, and iOS ignores a page's); and `trailing` (Match
  * loudness) at the end of the row. Seeking is on the waveform, which is also the keyboard's slider.
  */
@@ -225,6 +256,7 @@ export function Transport({
   trailing,
   failed = false,
   onPlay,
+  loop,
 }: {
   audio: DeckMedia | null;
   deck: PlaybackDeck | null;
@@ -241,6 +273,7 @@ export function Transport({
   failed?: boolean;
   /** Play does this instead of playing the element (#432: after a stop for a comment, Play goes on with the next track). */
   onPlay?: () => void;
+  loop: LoopControl;
 }) {
   const off = cx("transition-opacity", failed && "opacity-40");
   // The saved volume (the server has no localStorage: full volume until hydrated).
@@ -257,8 +290,8 @@ export function Transport({
   return (
     // Wraps only where the screen is too narrow for Match beside the buttons (under ~390 px): Match's readout has one
     // width for every version (#311), so whether it wraps depends on the screen, never on the version.
-    <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-2" data-testid="transport">
-      <div className="flex items-center gap-1.5 max-sm:gap-0.5">
+    <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-2 max-sm:gap-x-1" data-testid="transport">
+      <div className="flex items-center gap-1.5 max-sm:gap-0">
         {tracks && <SkipTrack dir="prev" track={tracks.prev} />}
         <span inert={failed} className={cx("inline-flex", off)} data-testid="player-controls">
           <button
@@ -273,6 +306,9 @@ export function Transport({
           </button>
         </span>
         {tracks && <SkipTrack dir="next" track={tracks.next} />}
+        <span inert={failed} className={cx("inline-flex", off)}>
+          <LoopButton loop={loop} />
+        </span>
         <TimeReadout audio={audio} fallbackDurationMs={durationMs} className={cx("ml-2 max-sm:hidden", off)} />
       </div>
       <div className="ml-auto flex items-center gap-5">

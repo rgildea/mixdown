@@ -1,5 +1,6 @@
 import "client-only";
 import { useEffect, useId, useRef, useState, useTransition } from "react";
+import { LoopIcon } from "@/components/loop-icon";
 import { CommentAvatar } from "@/components/comment-avatar";
 import { authorKey, type Avatar } from "@/lib/avatar-rules";
 import { Button, cx, ErrorText, Input, Tag } from "@/components/ui";
@@ -21,6 +22,9 @@ export type Thread = {
   /** The client's own comment that the studio has answered: invite them to resolve it ("author confirms"). */
   invite: boolean;
 };
+
+/** A range comment's loop control (#548): `on` while the player loops its range. */
+export type CommentLoop = { on: boolean; onToggle: () => void };
 
 /** "Nov 23, 2026, 2:02 PM" in the viewer's own time zone, for the "edited" tooltip. */
 function localDateTime(iso: string) {
@@ -47,6 +51,7 @@ export function CommentItem({
   onSelect,
   onStart,
   onDone,
+  loop,
   avatars,
   versionTag,
   thread,
@@ -60,6 +65,8 @@ export function CommentItem({
   onStart: () => void;
   /** That change worked (the page has refreshed with it). */
   onDone: (change: "resolved" | "reopened" | "deleted") => void;
+  /** Loops this range comment's stretch (#548); null where it can't (a point, a reply, past the end of the version playing). */
+  loop?: CommentLoop | null;
   /** Everyone's letters and colour, by `authorKey` (#741). */
   avatars: Readonly<Record<string, Avatar>>;
   /** The comment's version ("v2"), shown first where the list mixes versions (Open, #102). */
@@ -195,6 +202,25 @@ export function CommentItem({
           <span className="rounded-marker bg-surface-raised px-1.5 py-px text-xs font-medium leading-4 text-subtle">
             Whole mix
           </span>
+        )}
+        {loop && c.at_ms !== null && (
+          // 24 px to press, with the margins taken back so the row's height stays its text's.
+          <button
+            type="button"
+            aria-label={`Loop ${formatCommentTime(c.at_ms, c.end_ms)}`}
+            title={`Loop ${formatCommentTime(c.at_ms, c.end_ms)}`}
+            aria-pressed={loop.on}
+            onClick={loop.onToggle}
+            data-testid="comment-loop"
+            className={cx(
+              "-my-1 inline-flex size-6 shrink-0 cursor-pointer items-center justify-center self-center rounded-control",
+              loop.on
+                ? "bg-accent-surface text-accent-text ring-1 ring-accent-line ring-inset"
+                : "text-subtle hover:bg-surface-raised hover:text-foreground",
+            )}
+          >
+            <LoopIcon size={14} />
+          </button>
         )}
         {avatar && <CommentAvatar avatar={avatar} />}
         {deleted ? (
