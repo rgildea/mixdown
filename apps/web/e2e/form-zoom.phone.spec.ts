@@ -33,7 +33,7 @@ async function zoomingFields(page: Page) {
   );
 }
 
-test("on a phone, no text field is small enough for iOS to zoom into, and Edit details fits the screen", async ({ page, browser }) => {
+test("on a phone, no text field is small enough for iOS to zoom into, and Edit details fits the screen", { tag: "@webkit" }, async ({ page, browser }) => {
   test.slow(); // two uploads, two browsers
   expect(await page.evaluate(() => matchMedia("(any-pointer: coarse)").matches)).toBe(true);
 
@@ -95,10 +95,13 @@ test("on a phone, no text field is small enough for iOS to zoom into, and Edit d
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toBeHidden();
   }
-  await page.getByRole("button", { name: `Rename ${title}` }).first().click();
+  const rename = page.getByRole("button", { name: `Rename ${title}` }).first();
+  await rename.click();
   await expect(page.getByRole("textbox", { name: "Track name" })).toBeVisible();
   expect(await zoomingFields(page)).toEqual([]);
   await page.keyboard.press("Escape");
+  // Focus goes back a frame after the field closes. In that gap it would be taken from the comment box, and the text lost (#916).
+  await expect(rename).toBeFocused();
 
   // Editing a comment.
   await page.getByLabel("Comment", { exact: true }).focus();

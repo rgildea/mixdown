@@ -28,7 +28,7 @@ async function trackObjects(trackId: string): Promise<string[]> {
   return keys;
 }
 
-test("the engineer deletes a track from its ⋯ menu: it and its audio are gone, for the client too", async ({ page, browser }) => {
+test("the engineer deletes a track from its ⋯ menu: it and its audio are gone, for the client too", { tag: "@webkit" }, async ({ page, browser }) => {
   const title = `Delete me ${Date.now()}`;
   const { trackUrl, sharePath } = await engineerShares(page, title);
   const trackId = trackIdOf(trackUrl);

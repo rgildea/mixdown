@@ -23,7 +23,7 @@ const accepted = (email: string) =>
 
 test.describe.configure({ mode: "parallel" });
 
-test("a new engineer can't reach their projects until they agree; agreeing saves their names and opens New project", async ({ page }) => {
+test("a new engineer can't reach their projects until they agree; agreeing saves their names and opens New project", { tag: "@webkit" }, async ({ page }) => {
   const email = await newEngineer(page, "welcome");
   await page.goto(await requestMagicLink(page, email));
   await expect(page).toHaveURL("/welcome");

@@ -17,7 +17,7 @@ async function addTrack(page: Page, projectPath: string, title: string) {
   await addTrackOnPage(page, title, { name: `${title}.wav`, mimeType: "audio/wav", buffer: wav(4) });
 }
 
-test("the studio records a client's review, the client sees it, and the studio withdraws an approval", async ({ page, browser }) => {
+test("the studio records a client's review, the client sees it, and the studio withdraws an approval", { tag: "@webkit" }, async ({ page, browser }) => {
   test.slow(); // two uploads and two browsers
   const stamp = Date.now();
   const a = `Headlights ${stamp}`;
@@ -158,7 +158,7 @@ test("the studio records a client's review, the client sees it, and the studio w
   await guest.ctx.close();
 });
 
-test("Approve all in the record dialog: Undo restores the picks, and it records Approve on every track", async ({ page }) => {
+test("Approve all in the record dialog: Undo restores the picks, and it records Approve on every track", { tag: "@webkit" }, async ({ page }) => {
   const stamp = Date.now();
   const [a, b] = [`First ${stamp}`, `Second ${stamp}`];
   const first = await adminCreateTrack(DEV, a);
@@ -212,7 +212,7 @@ test("Approve all in the record dialog: Undo restores the picks, and it records 
   for (const title of [a, b]) await expect(studioRow(page, title).getByTestId("track-status")).toContainText("Approved");
 });
 
-test("Next and Back move keyboard focus to the new step's heading (#901)", async ({ page }) => {
+test("Next and Back move keyboard focus to the new step's heading (#901)", { tag: "@webkit" }, async ({ page }) => {
   const title = `Focus ${Date.now()}`;
   await signIn(page, DEV);
   const track = await adminCreateTrack(DEV, title);

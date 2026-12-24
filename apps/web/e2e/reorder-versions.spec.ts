@@ -60,7 +60,7 @@ async function dragAbove(page: Page, n: number, target: number) {
   await expect(page.locator("[data-lifted]")).toHaveCount(0);
 }
 
-test("the engineer reorders versions and stars one current; Cancel drops it, Save keeps it, for the client too", async ({ page, browser }) => {
+test("the engineer reorders versions and stars one current; Cancel drops it, Save keeps it, for the client too", { tag: "@webkit" }, async ({ page, browser }) => {
   const title = `Reorder versions ${Date.now()}`;
   const { trackId, sharePath } = await threeVersions(page, title);
   expect(await pickerList(page)).toEqual(["v3", "v2", "v1"]);
@@ -137,7 +137,7 @@ test("the engineer reorders versions and stars one current; Cancel drops it, Sav
   expect(currentOf(trackId)).toBe("v4");
 });
 
-test("Move up and Move down in a version row's ⋯ menu move it one place, by click only; Save keeps it (#699)", async ({ page }) => {
+test("Move up and Move down in a version row's ⋯ menu move it one place, by click only; Save keeps it (#699)", { tag: "@webkit" }, async ({ page }) => {
   const title = `Move versions ${Date.now()}`;
   const { trackId } = await threeVersions(page, title);
   await openManage(page, title);

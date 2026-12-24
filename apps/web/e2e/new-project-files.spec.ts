@@ -30,7 +30,7 @@ async function dragFiles(page: Page, files: Drop[]) {
 const fileRows = (page: Page) => page.getByRole("list", { name: "Tracks" }).getByRole("listitem");
 const titleOf = (page: Page, file: string) => fileRows(page).filter({ has: page.getByText(file, { exact: false }) }).getByRole("textbox");
 
-test("files dropped on Projects open New project with one track each, in file-name order; non-audio is left out", async ({ page }) => {
+test("files dropped on Projects open New project with one track each, in file-name order; non-audio is left out", { tag: "@webkit" }, async ({ page }) => {
   await signIn(page, DEV);
   await page.goto("/projects");
   await expect(page.getByText("Drop mixes here to start a project, or on a project to add tracks.")).toBeVisible();
@@ -67,7 +67,7 @@ test("files dropped on Projects open New project with one track each, in file-na
   await expect(page.getByText("Left out notes.txt")).toHaveCount(0); // the note is about the last drop
 });
 
-test("New project and Add tracks start on Choose files, and picking from the keyboard keeps focus in the dialog (#889, #901)", async ({ page }) => {
+test("New project and Add tracks start on Choose files, and picking from the keyboard keeps focus in the dialog (#889, #901)", { tag: "@webkit" }, async ({ page }) => {
   await signIn(page, DEV);
   // Listening from the start: a waitForEvent just before Enter can lose the race, and the browser then cancels the picker.
   let name = "";
@@ -191,7 +191,7 @@ test("several files: reorder and rename, create, they upload; a failed file retr
   await expect(page.getByRole("region", { name: "Mix" })).toContainText("03 Long way round"); // opens track 01
 });
 
-test("one file fills the project title from its name until you type; a second file makes the list", async ({ page }) => {
+test("one file fills the project title from its name until you type; a second file makes the list", { tag: "@webkit" }, async ({ page }) => {
   await signIn(page, DEV);
   const dialog = await openNewProject(page);
   const titleField = page.getByLabel("Title", { exact: true });

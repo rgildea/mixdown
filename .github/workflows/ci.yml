@@ -3,7 +3,7 @@ name: CI
 # Lint, typecheck, unit tests and build, while the local stack (Supabase + Mailpit + RustFS in Docker on
 # the runner) starts in the background (#442); then pgTAP, the generated database types (#719) and Playwright against
 # it. Issue #71. E2E is split over two jobs, each with its own build and stack (#766): "What changed?" decides what runs,
-# the two test jobs run side by side, and the last job, the required check, passes only if they did.
+# those two and a third that runs some of the tests in WebKit (#916) run side by side, and the last job, the required check, passes only if they did.
 #
 # Runs on every pull request (each push to a PR branch) and on every push to main. Not on every branch
 # push as well: that would run the same commit twice for each PR push.
@@ -208,10 +208,11 @@ jobs:
         run: node apps/web/scripts/list-changed-tests.mts HEAD^1 | tee -a "$GITHUB_OUTPUT"
 
   # Part 1 runs the checks, pgTAP and its half of E2E; part 2 the other half, then the serial project. Which spec files
-  # each half holds: apps/web/e2e/parts.ts. Without E2E there's no part 2. A PR that adds or changes E2E tests gets a
-  # third job, "repeat", with a build and stack of its own: it runs those tests ten times without retries (#914).
+  # each half holds: apps/web/e2e/parts.ts. Without E2E there's no part 2. A PR that adds or changes E2E tests gets one more
+  # job, "repeat", with a build and stack of its own: it runs those tests ten times without retries (#914). The "webkit" job,
+  # also with its own, runs the tests tagged @webkit in WebKit (#916).
   tests:
-    name: ${{ matrix.part == 1 && 'Checks, pgTAP and E2E part 1' || matrix.part == 2 && 'E2E part 2' || 'Repeat new and changed E2E tests' }}
+    name: ${{ matrix.part == 1 && 'Checks, pgTAP and E2E part 1' || matrix.part == 2 && 'E2E part 2' || matrix.part == 'webkit' && 'E2E in WebKit' || 'Repeat new and changed E2E tests' }}
     needs: changes
     if: needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
@@ -220,7 +221,7 @@ jobs:
       # A failure in one part doesn't stop the other, so one run shows everything that fails.
       fail-fast: false
       matrix:
-        part: ${{ fromJSON(needs.changes.outputs.e2e != 'true' && '[1]' || needs.changes.outputs.repeat_count > 0 && '[1, 2, "repeat"]' || '[1, 2]') }}
+        part: ${{ fromJSON(needs.changes.outputs.e2e != 'true' && '[1]' || needs.changes.outputs.repeat_count > 0 && '[1, 2, "webkit", "repeat"]' || '[1, 2, "webkit"]') }}
     steps:
       - uses: actions/checkout@v4
 
@@ -312,7 +313,7 @@ jobs:
         run: npm run test:parity
 
       - name: Cache Playwright browsers
-        if: needs.changes.outputs.e2e == 'true'
+        if: needs.changes.outputs.e2e == 'true' && matrix.part != 'webkit'
         id: playwright
         uses: actions/cache@v4
         with:
@@ -327,7 +328,7 @@ jobs:
       # install-deps, with a warning on the run so the slow path is visible. A library still missing after that fails
       # here, or at the E2E step's first launch, with Playwright's "Host system is missing dependencies" error naming it.
       - name: Install Chromium
-        if: needs.changes.outputs.e2e == 'true'
+        if: needs.changes.outputs.e2e == 'true' && matrix.part != 'webkit'
         working-directory: apps/web
         run: |
           if [[ "${{ steps.playwright.outputs.cache-hit }}" != "true" ]]; then
@@ -341,6 +342,13 @@ jobs:
             npx playwright install-deps chromium
             node -e "$launch"
           fi
+
+      # Unlike Chromium, WebKit can't start with the runner's own libraries, so it runs in Playwright's image (#916).
+      - name: Start WebKit
+        if: matrix.part == 'webkit'
+        run: |
+          scripts/webkit-server.sh
+          echo "PW_TEST_CONNECT_WS_ENDPOINT=ws://127.0.0.1:55345" >> "$GITHUB_ENV"
 
       # Against the build from the Build step (`next start`), not `next dev`, which compiles each route on first visit.
       - name: E2E

@@ -155,7 +155,7 @@ test("one file dropped on a single's player is its next version; several are ref
   await expect(trackRows(page)).toHaveCount(2);
 });
 
-test("Upload v2 opens the add-files dialog with one file: picked or dropped, replaced, then uploaded (#769)", async ({ page }) => {
+test("Upload v2 opens the add-files dialog with one file: picked or dropped, replaced, then uploaded (#769)", { tag: "@webkit" }, async ({ page }) => {
   test.setTimeout(90_000);
   await signIn(page, DEV);
   const title = `Neap tide ${Date.now()}`;

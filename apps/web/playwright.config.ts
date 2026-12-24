@@ -13,7 +13,9 @@ if (!process.env.CI && process.env.E2E_ALL !== "1" && !process.env.TEST_WORKER_I
 }
 
 // The files CI's other E2E job runs (#766). Nothing outside CI, where E2E_PART isn't set.
-const otherPart = leftToOtherPart(path.join(__dirname, "e2e"), process.env.E2E_PART);
+// E2E_PART=webkit runs only the tests tagged @webkit, in WebKit (#916): CI's third E2E job, or by hand (docs/development.md).
+const inWebKit = process.env.E2E_PART === "webkit";
+const otherPart = inWebKit ? [] : leftToOtherPart(path.join(__dirname, "e2e"), process.env.E2E_PART);
 
 // E2E tests run against the LOCAL Supabase stack (`npm run db:start` from the repo root) and
 // read magic-link emails from Mailpit. See docs/adr/0009-local-first-development.md.
@@ -43,10 +45,12 @@ export default defineConfig({
     // so this screenshot is the only picture of the failure itself (#421).
     screenshot: process.env.CI ? "only-on-failure" : "off",
   },
-  projects: [
+  projects: inWebKit ? [
+    { name: "webkit", grep: /@webkit/, testIgnore: /\.phone\.spec\.ts$/, use: { ...devices["Desktop Safari"] } },
+    { name: "webkit-phone", grep: /@webkit/, testMatch: /\.phone\.spec\.ts$/, use: { ...devices["iPhone 13"] } },
+  ] : [
     { name: "chromium", testIgnore: [/\.(serial|phone)\.spec\.ts$/, ...otherPart], use: { ...devices["Desktop Chrome"] } },
-    // The listen page on a phone (#105): an iPhone's screen, touch and user agent, in Chromium (the only browser CI
-    // installs). Runs alongside "chromium".
+    // The listen page on a phone (#105): an iPhone's screen, touch and user agent, in Chromium. Runs alongside "chromium".
     { name: "phone", testMatch: /\.phone\.spec\.ts$/, testIgnore: otherPart, use: { ...devices["iPhone 13"], browserName: "chromium" } },
     // Tests that assert GLOBAL counts (all anonymous users) or a timing budget. They run after "chromium" has
     // finished, one at a time, when no other worker is creating users or using the CPUs. Run one alone with `--project serial --no-deps`.
