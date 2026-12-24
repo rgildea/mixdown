@@ -30,6 +30,8 @@ export type TrackUpload = {
   fileName?: string;
   /** Cancelled, and its new track being deleted (#344). */
   removing?: boolean;
+  /** Its last upload, saved as this version: `useTrackUpload` shows "Finishing…" until the page has it (#950). */
+  saved?: { version: number; fileName?: string };
   /** The project it belongs to (#365: one queue serves every project), and the track's title for the header's panel. */
   projectId?: string;
   title?: string;
@@ -42,7 +44,7 @@ export type TrackUpload = {
 /** An extra delivery file going up (or refused, or failed), as the release page lists it (#358). */
 export type DeliveryFileUpload = { id: string; name: string; size: number; phase: UploadPhase };
 
-const IDLE: TrackUpload = { phase: { name: "idle" }, file: null, deliversFor: undefined, floor: 0, queued: false, fileName: undefined, removing: false };
+const IDLE: TrackUpload = { phase: { name: "idle" }, file: null, deliversFor: undefined, floor: 0, queued: false, fileName: undefined, removing: false, saved: undefined };
 
 /** What a project's last drop did that its rows don't show (#329): tracks being made, files left out, an error. */
 export type DropNote = { adding: number; leftOut: LeftOut[]; error: string | null };
@@ -454,8 +456,10 @@ export function TrackUploads({ children }: { children: ReactNode }) {
           done?.(ok);
           if (!ok || !mounted.current) return;
           const u = latest.current[trackId];
-          patch(trackId, IDLE);
-          if (u) finishRun(projectId, version ? { ...u, version: Math.max(version.next, u.floor) } : u);
+          // Never above the number the server gave it, so the page's next version always gets past it.
+          const saved = Math.max(version?.next ?? 1, u?.floor ?? 0);
+          patch(trackId, { ...IDLE, saved: { version: saved, fileName: u?.fileName } });
+          if (u) finishRun(projectId, version ? { ...u, version: saved } : u);
           // A new version opens its track on that version, if the engineer is still where they picked it: drop any
           // ?v=N (#87), then re-render with fresh data.
           if (version && here() === version.from && window.location.pathname === `/projects/${projectId}`) {
@@ -606,10 +610,19 @@ export function useUploadQueue() {
   return uploads;
 }
 
-export function useTrackUpload(trackId: string) {
+/**
+ * One track's upload for its row and player slot. `nextVersion` is the page's: until it's past the version just saved,
+ * the page is older than the upload, so it's `arriving` and still reads "Finishing…", never "No mix" (#950). It ends in
+ * the same render that shows the mix, with nothing to clear.
+ */
+export function useTrackUpload(trackId: string, nextVersion: number) {
   const uploads = useUploadQueue();
+  const u = uploads.get(trackId);
+  const arriving = u.saved !== undefined && u.saved.version >= nextVersion && u.phase.name === "idle" && !u.queued && !u.removing;
   return {
-    ...uploads.get(trackId),
+    ...u,
+    ...(arriving && { phase: { name: "finishing" } as const, fileName: u.saved?.fileName }),
+    arriving,
     send: (projectId: string, file: File, next: number, title: string, deliversFor?: string) =>
       uploads.send(projectId, trackId, file, next, title, deliversFor),
     cancel: () => uploads.cancel(trackId),
