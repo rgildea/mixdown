@@ -1,6 +1,6 @@
 "use client";
 
-import { useImperativeHandle, useRef, type ComponentProps, type Ref } from "react";
+import { useEffect, useImperativeHandle, useRef, type ComponentProps, type Ref } from "react";
 import { cx } from "./cx";
 
 /** What a `Dialog`'s ref gives. Close it only through here: a close the app didn't ask for reopens it while `busy`. */
@@ -40,6 +40,18 @@ export function Dialog({
     [],
   );
 
+  // Safari also takes Esc as "stop loading", which cancels the action's request: the save lands, but the dialog shows an
+  // error, the next Esc closes it, and the page keeps the old values (#924). Preventing the key itself stops both. On the
+  // window, as focus can be outside the dialog: Safari on a Mac doesn't focus a clicked button.
+  useEffect(() => {
+    if (!busy) return;
+    const refuseEsc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") e.preventDefault();
+    };
+    window.addEventListener("keydown", refuseEsc, true);
+    return () => window.removeEventListener("keydown", refuseEsc, true);
+  }, [busy]);
+
   return (
     <dialog
       ref={dialog}
@@ -49,7 +61,7 @@ export function Dialog({
         else onCancel?.(e);
       }}
       onClose={(e) => {
-        // Browsers let a repeated Esc through even when cancel is prevented.
+        // A repeated close request (Android's back, say) gets through even when cancel is prevented.
         if (busy && !asked.current) e.currentTarget.showModal();
         else onClose?.(e);
       }}

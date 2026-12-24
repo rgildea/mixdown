@@ -46,3 +46,21 @@ test("Esc pressed again and again doesn't close a dialog that is saving", { tag:
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
 });
+
+test("Esc while a dialog is saving doesn't cancel the save, as it would in Safari", { tag: "@webkit" }, async ({ page }) => {
+  // Safari itself takes an Esc no page code prevented as "stop loading" (#924). Playwright's browsers don't, so do it here.
+  await page.addInitScript(() =>
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !e.defaultPrevented) window.stop();
+    }),
+  );
+  const title = `Stopped save ${Date.now()}`;
+  await signIn(page, DEV);
+  const track = await adminCreateTrack(DEV, title);
+  await page.goto(`/projects/${track.project_id}`);
+  await projectMenu(page, "Edit details…");
+
+  await saveThenEscape(page, `${title} b`, (action) => action.continue());
+  await expect(page.getByRole("heading", { level: 1, name: `${title} b` })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Edit details" })).toBeHidden();
+});
