@@ -12,20 +12,23 @@ export type DeleteProjectHandle = { open: () => void };
 
 /**
  * "Delete project…" (ADR 0017, #199): the track delete's dialog (ADR 0016, #25) for a whole project, opened from the
- * project's ⋯ menu (#462). It counts what goes and needs the title typed; on a phone it's a bottom sheet. A Server
- * Action (`deleteProject`); the server decides who may.
+ * project's ⋯ menu (#462). It counts what goes and needs the title typed; on a phone it's a bottom sheet. While files are
+ * released it lists the delivery, which the same confirm withdraws first (#934). A Server Action (`deleteProject`); the
+ * server decides who may.
  */
 export const DeleteProjectDialog = forwardRef<
   DeleteProjectHandle,
   {
     projectId: string;
     title: string;
+    /** The active delivery, or null. */
+    deliveryId: string | null;
     trackTitles: string[];
     versionCount: number;
     commentCount: number;
     activeLinkCount: number;
   }
->(function DeleteProjectDialog({ projectId, title, trackTitles, versionCount, commentCount, activeLinkCount }, ref) {
+>(function DeleteProjectDialog({ projectId, title, deliveryId, trackTitles, versionCount, commentCount, activeLinkCount }, ref) {
   const router = useRouter();
   const dialogRef = useRef<DialogHandle>(null);
   const [typed, setTyped] = useState("");
@@ -49,7 +52,11 @@ export const DeleteProjectDialog = forwardRef<
     if (!confirmed || pending) return;
     start(async () => {
       setError(null);
-      const r = await deleteProject({ projectId }).catch(() => ({ ok: false as const, error: "Couldn't reach the server. Try again." }));
+      const r = await deleteProject({ projectId, deliveryId }).catch(() => ({
+        ok: false as const,
+        // No answer: the first step may have been saved.
+        error: `Couldn't reach the server. ${deliveryId ? "The delivery may already be withdrawn. " : ""}Try again.`,
+      }));
       if (!r.ok) return setError(r.error);
       try {
         sessionStorage.setItem(DELETED_KEY, JSON.stringify({ title: r.title }));
@@ -77,6 +84,12 @@ export const DeleteProjectDialog = forwardRef<
         </h2>
         <p className="text-muted">This deletes the project and every track in it, for you and your client. It can&apos;t be undone.</p>
         <ul className="flex flex-col rounded-control border border-line text-sm" data-testid="delete-counts">
+          {deliveryId && (
+            <li className="flex justify-between gap-4 border-b border-line px-3 py-2.5">
+              <span className="shrink-0">1 delivery</span>
+              <span className="text-right text-subtle">withdrawn first; your client can&apos;t download the files</span>
+            </li>
+          )}
           <li className="flex justify-between gap-4 px-3 py-2.5">
             <span>{plural(tracks, "track")}</span>
             <span className="truncate text-subtle">{names}</span>
@@ -115,7 +128,7 @@ export const DeleteProjectDialog = forwardRef<
             <ErrorText>{error}</ErrorText>
           </div>
         )}
-        <BusyActions step={pending ? { label: `Deleting ${title}${tracks > 0 ? ` and its ${tracks === 1 ? "track" : `${tracks} tracks`}` : ""}…` } : null}>
+        <BusyActions step={pending ? { label: `${deliveryId ? "Withdrawing the delivery and deleting" : "Deleting"} ${title}${tracks > 0 ? ` and its ${tracks === 1 ? "track" : `${tracks} tracks`}` : ""}…` } : null}>
           <div className="flex justify-end gap-3 max-sm:flex-col-reverse">
             <Button onClick={() => dialogRef.current?.close()} className="max-sm:w-full">
               Cancel

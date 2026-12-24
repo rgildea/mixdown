@@ -500,6 +500,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
                   recordHref={(submitted.count ?? 0) > 0 ? recordHref : null}
                   record={{ tracks: recordable, trackIds, myComments }}
                   remove={{
+                    deliveryId: delivery?.id ?? null,
                     trackTitles: tracks.map((t) => t.title),
                     versionCount: tracks.reduce((n, t) => n + t.versions.length, 0),
                     commentCount: tracks.reduce((n, t) => n + comments(t), 0),
@@ -599,7 +600,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
 
             {/* Outside the player and the sheet, which remount when the newest version is deleted (#138). */}
             {tracks.map((t) =>
-              t.versions.length > 0 ? <ManageVersionsDialog key={t.id} trackId={t.id} title={t.title} {...managedVersions(t)} /> : null,
+              t.versions.length > 0 ? <ManageVersionsDialog key={t.id} projectId={project.id} trackId={t.id} title={t.title} {...managedVersions(t)} /> : null,
             )}
             </AddTracksProvider>
           </ProjectDrop>

@@ -130,7 +130,8 @@ There are no other studio or client pages: the old `/songs/*` and `/listen/*` ad
   Action too. A delivery render is declared before it uploads (#585): Upload vN on an approved track asks "the file to
   deliver instead of vM, or a new mix for review?" (`render-ask.tsx`; in the upload dialog, or its own after a drop), and `finishUpload` saves the answer with the
   version, so a render never becomes current. While a delivery is
-  active, its versions, tracks and project can't be deleted (triggers).
+  active, its versions, tracks and project can't be deleted (triggers): Delete project withdraws it first, as its own step
+  (#934); the track and version dialogs link to the Delivery page instead.
 - **Extra delivery files (#358, ADR 0025):** the release page's Extra files section (`delivery/extra-files.tsx`; the
   same list in the project page's Extra files dialog, `extra-files-dialog.tsx`, from the ⋯ menu or the line saying what
   waits for the next release, #576, which stops drags so the page's own drop doesn't add them as tracks) hands

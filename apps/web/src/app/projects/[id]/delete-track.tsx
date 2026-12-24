@@ -2,9 +2,10 @@
 
 import { forwardRef, useId, useImperativeHandle, useLayoutEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Button, Dialog, ErrorText, Input, type DialogHandle } from "@/components/ui";
+import { Button, Dialog, Input, type DialogHandle } from "@/components/ui";
 import { DELETED_KEY, plural, titleConfirmed } from "@/lib/track-delete-rules";
 import { deleteTrack } from "@/app/project-actions";
+import { DeleteError } from "@/components/delete-error";
 import { BusyActions } from "@/components/busy-block";
 import { useRefocusOnError } from "@/components/use-refocus-on-error";
 
@@ -119,7 +120,7 @@ export const DeleteTrackDialog = forwardRef<
         </div>
         {error && (
           <div id={ids.error}>
-            <ErrorText>{error}</ErrorText>
+            <DeleteError error={error} projectId={projectId} />
           </div>
         )}
         <BusyActions step={pending ? { label: `Deleting ${title}…` } : null}>

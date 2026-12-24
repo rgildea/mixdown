@@ -5,6 +5,7 @@ import { DELIVERED_DELETE, DELIVERED_DELETE_MESSAGE } from "@/lib/delivery-rules
 import { refresh } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { getSessionUser } from "@/lib/auth";
+import { sweepRemovedFiles } from "@/lib/delivery-files";
 import { deleteFromStorageSoon } from "@/lib/storage";
 import { isUuid } from "@/lib/comment-rules";
 import { deleteTrackOutcome, parseTrackIds, type DeleteTrackResult } from "@/lib/track-delete-rules";
@@ -14,6 +15,8 @@ import {
   parseProjectDetails,
   parseTitle,
   parseTrackOrder,
+  PROJECT_NEWLY_RELEASED,
+  PROJECT_NOT_ALLOWED,
   reorderTracksOutcome,
   type DeleteProjectResult,
 } from "@/lib/project-rules";
@@ -93,24 +96,46 @@ export async function saveProjectDetails(input: unknown): Promise<Result> {
 }
 
 /**
- * Delete a project and every track in it (ADR 0017): `{ projectId }`. Deletes the project through RLS (the tracks,
- * versions, comments, links and notes cascade); the cascade wrote ledger rows for every object and folder (ADR 0027), and
- * the audio worker deletes them, started here after the response. No refresh: the dialog leaves the page.
+ * Delete a project and every track in it (ADR 0017): `{ projectId, deliveryId }`. Deletes the project through RLS (the
+ * tracks, versions, comments, links and notes cascade); the cascade wrote ledger rows for every object and folder (ADR
+ * 0027), and the audio worker deletes them, started here after the response. `deliveryId` is the active delivery the
+ * dialog showed, or null: it's withdrawn first (#934), as the database refuses the delete while one is active (ADR 0025).
+ * The two aren't one transaction, so a delete that fails says the delivery is already withdrawn. Refreshes the page only
+ * after a failure that leaves it out of date: a delete that worked leaves the page.
  */
 export async function deleteProject(input: unknown): Promise<DeleteProjectResult> {
-  const { projectId } = fields(input);
-  if (!uuid(projectId)) return BAD;
+  const { projectId, deliveryId } = fields(input);
+  if (!uuid(projectId) || (deliveryId !== null && !uuid(deliveryId))) return BAD;
   if (!(await getSessionUser())) return ENDED;
 
   const supabase = await createClient();
+  let withdrawn = false;
+  if (deliveryId !== null) {
+    const { error } = await supabase.rpc("withdraw_delivery", { p_delivery_id: deliveryId });
+    if (error?.code === "42501") return { ok: false, error: PROJECT_NOT_ALLOWED };
+    // 22023: it's no longer active (a try whose answer was lost, another tab). If a newer one replaced it, the delete refuses.
+    if (error && error.code !== "22023") {
+      console.error("deleteProject: withdraw:", error.code, error.message);
+      return { ok: false, error: "Couldn't withdraw the delivery, so nothing was deleted. Try again." };
+    }
+    withdrawn = !error;
+  }
   const { data, error } = await supabase.from("projects").delete().eq("id", projectId).select("id, workspace_id, title");
-  // An active delivery (#103) holds the project.
-  if (error?.code === DELIVERED_DELETE) return { ok: false, error: "This project has a released delivery. Withdraw it first." };
+  // An active delivery (#103) the dialog didn't show holds the project: the refreshed dialog lists it.
+  if (error?.code === DELIVERED_DELETE) {
+    refresh();
+    return { ok: false, error: PROJECT_NEWLY_RELEASED };
+  }
   if (error) console.error("deleteProject:", error.code, error.message);
   const row = data?.[0] ?? null;
 
   if (row) after(deleteFromStorageSoon);
-  return deleteProjectOutcome({ row, error: Boolean(error) });
+  else if (withdrawn) {
+    // The project stays without its delivery: what Withdraw on the Delivery page does (#358).
+    await sweepRemovedFiles(projectId);
+    refresh();
+  }
+  return deleteProjectOutcome({ row, error: Boolean(error), withdrawn });
 }
 
 /**

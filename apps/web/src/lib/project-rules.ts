@@ -110,8 +110,15 @@ export type DeleteProjectResult = { ok: true; title: string } | { ok: false; err
 
 export const PROJECT_NOT_ALLOWED = "You can't delete this project. It may already be deleted.";
 
-/** No row: not this user's project, or already gone (RLS makes both look the same). */
-export function deleteProjectOutcome(db: { row: { title: string } | null; error: boolean }): DeleteProjectResult {
+/** Files were released after the dialog's page loaded: the dialog now lists the delivery, so the studio sees it go (#934). */
+export const PROJECT_NEWLY_RELEASED = "Files were released since you opened this. Check the list above, then delete again.";
+
+/**
+ * No row: not this user's project, or already gone (RLS makes both look the same). `withdrawn`: this try withdrew the
+ * project's delivery first (#934), which a failed delete doesn't undo.
+ */
+export function deleteProjectOutcome(db: { row: { title: string } | null; error: boolean; withdrawn: boolean }): DeleteProjectResult {
+  if (db.withdrawn && !db.row) return { ok: false, error: "The delivery is withdrawn, but the project wasn't deleted. Try again." };
   if (db.error) return { ok: false, error: "Couldn't delete the project. Try again." };
   if (!db.row) return { ok: false, error: PROJECT_NOT_ALLOWED };
   return { ok: true, title: db.row.title };

@@ -106,9 +106,14 @@ test("listStatus: an active delivery wins over the review status", () => {
 
 test("deleteProjectOutcome: database error, no row, deleted", async () => {
   const { deleteProjectOutcome, PROJECT_NOT_ALLOWED } = await import("../src/lib/project-rules");
-  expect(deleteProjectOutcome({ row: null, error: true })).toEqual({ ok: false, error: "Couldn't delete the project. Try again." });
-  expect(deleteProjectOutcome({ row: null, error: false })).toEqual({ ok: false, error: PROJECT_NOT_ALLOWED });
-  expect(deleteProjectOutcome({ row: { title: "A" }, error: false })).toEqual({ ok: true, title: "A" });
+  expect(deleteProjectOutcome({ row: null, error: true, withdrawn: false })).toEqual({ ok: false, error: "Couldn't delete the project. Try again." });
+  expect(deleteProjectOutcome({ row: null, error: false, withdrawn: false })).toEqual({ ok: false, error: PROJECT_NOT_ALLOWED });
+  expect(deleteProjectOutcome({ row: { title: "A" }, error: false, withdrawn: false })).toEqual({ ok: true, title: "A" });
+  // The delivery was withdrawn first (#934): a delete that then fails says so, whichever way it failed.
+  const half = { ok: false, error: "The delivery is withdrawn, but the project wasn't deleted. Try again." };
+  expect(deleteProjectOutcome({ row: null, error: true, withdrawn: true })).toEqual(half);
+  expect(deleteProjectOutcome({ row: null, error: false, withdrawn: true })).toEqual(half);
+  expect(deleteProjectOutcome({ row: { title: "A" }, error: false, withdrawn: true })).toEqual({ ok: true, title: "A" });
 });
 
 test("pickTrack: ?track=<id> opens that playable track, else the first playable one", () => {
