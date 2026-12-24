@@ -1,7 +1,7 @@
 # What a returning client sees, and what the studio sees was played (#957, for #927, #454 and #956)
 
 - Date: 2026-12-24 (Sprint 21, epic #958). Mockups only, no app code.
-- Status: **waiting for RG's pick.**
+- Status: **RG picked client A and studio A** on 2026-12-24, with the rule for "New mix" below. The B options stay here for the record.
 - Frames are the real pages on the local stack, with each option drawn by changing their markup (`scripts/`). 1440 px wide
   and iPhone 13, dark and light. Half size here; full size, and every page on its own, in the project Library,
   `957-returning-client/`. Plays are drawn: nothing records them yet. Copy is a proposal.
@@ -66,8 +66,15 @@ and not on the printed one, which goes to clients.
 - **How does a reply on an earlier version show?** In A, the whole thread sits in This version under "v1 · Answered since
   your review", with its own Reply and Resolve. It goes once the client resolves it or reviews the new mix. The counts on
   the switch don't change, because the comment still belongs to v1.
-- **What is "waiting"?** A track whose current version is newer than the one this client last reviewed. With nothing
-  waiting, both pages read as they do today.
+- **What is a "new mix"?** A track where this client commented on or reviewed an earlier version, and hasn't reviewed the
+  current one (RG, 2026-12-24). Any comment of theirs counts, resolved or not: a fixed and resolved comment is exactly
+  when they should hear about v2. With no new mix, both pages read as they do today, so a client who opened the link and
+  only listened sees nothing new.
+- **A client who commented but never sent a review?** The same tag, landing page and first track. The line in the verdict
+  row says "You commented on v1", and the bar stays the unsent review's ("Your review", with what is left to go). Not
+  drawn. An unsent pick on the old version is dropped, as today.
+- **Another browser or device?** There the client is a new guest (ADR 0005), so they get the first-visit pages and no "New
+  mix". Being remembered across devices is #434.
 - **Two clients, one without a name?** The line names who heard the most: "Played by J.M. and a guest", then "Partly played
   by J.M.". It says "Not played" only when nobody has. The version picker also says who hasn't ("not by a guest"). So one
   person with a phone and a laptop, who counts as two (ADR 0005), doesn't put a false "not played" on the row.
