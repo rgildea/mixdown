@@ -60,8 +60,10 @@ default_pool_size = 20
 # Maximum number of client connections allowed.
 max_client_conn = 100
 
-# [db.vault]
-# secret_key = "env(SECRET_VALUE)"
+# Ryan's address on preview branches (ADR 0018, #757), from the encrypted `supabase/.env.preview`. A branch saves it to
+# its Vault before the migrations; `seed-preview-invite.sql` reads it. Unset locally and on CI: no secret is saved.
+[db.vault]
+preview_invite_email = "env(PREVIEW_INVITE_EMAIL)"
 
 [db.migrations]
 # If disabled, migrations will be skipped during a db push or reset.
@@ -75,7 +77,7 @@ schema_paths = []
 enabled = true
 # Specifies an ordered list of seed files to load during db reset.
 # Supports glob patterns relative to supabase directory: "./seeds/*.sql"
-sql_paths = ["./seed.sql"]
+sql_paths = ["./seed.sql", "./seed-preview-invite.sql"]
 
 [db.network_restrictions]
 # Enable management of network restrictions.

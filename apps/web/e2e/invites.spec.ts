@@ -1,8 +1,9 @@
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
 import { messagesTo, newLink, requestMagicLink } from "./mailpit";
-import { adminInvite, adminInviteAndCreate, adminUserExists, publicAuth } from "./tamper";
+import { adminInvite, adminInviteAndCreate, adminSql, adminUserExists, publicAuth } from "./tamper";
 
 // Invite-only, enforced by the database (ADR 0004). Inviting = allowlist + create the account in one
 // step (npm run invite). The login form never creates accounts.
@@ -53,6 +54,19 @@ test("npm run invite emails a sign-in link, again until the first sign-in, then 
   const after = await ids(email);
   expect(runInvite(email)).toContain("has signed in before");
   expect(await messagesTo(email)).toHaveLength(after.size);
+});
+
+test("a preview branch's seed makes an account that signs in with a magic link (#757)", async ({ page }) => {
+  const email = unique("preview-seed");
+  const seed = readFileSync(path.resolve(__dirname, "../../../supabase/seed-preview-invite.sql"), "utf8");
+  // One transaction, so the secret (its name is unique) is never left behind and parallel copies wait for each other.
+  adminSql(`begin;
+    select vault.create_secret('${email}', 'preview_invite_email');
+    ${seed}
+    delete from vault.secrets where name = 'preview_invite_email';
+    commit;`);
+  await page.goto(await requestMagicLink(page, email));
+  await expect(page).toHaveURL("/welcome"); // signed in, at the beta Terms step (#734)
 });
 
 test("an uninvited email gets the same message but no account and no email", async ({ page }) => {
