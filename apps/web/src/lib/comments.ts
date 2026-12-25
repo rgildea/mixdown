@@ -3,10 +3,28 @@ import type { User } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import { COMMENT_COLUMNS, type Commenter, type CommentRow } from "@/lib/comment-rules";
 import { assignAvatars, type Avatar } from "@/lib/avatar-rules";
+import type { MyComment } from "@/lib/new-mix-rules";
 import { getProfileName } from "@/lib/profile";
 
 /** Rows asked for per request. PostgREST cuts every response at `max_rows` (1000 locally and on hosted), maybe fewer. */
 const PAGE = 1000;
+
+/** Every row of a comments select, a page at a time: until it has the first page's exact count. */
+async function readAll<T>(
+  page: (from: number, to: number, count: { count: "exact" } | undefined) => PromiseLike<{ data: T[] | null; error: unknown; count: number | null }>,
+): Promise<T[]> {
+  const rows: T[] = [];
+  let total: number | null = null;
+  for (let from = 0; total === null || from < total; ) {
+    const { data, error, count } = await page(from, from + PAGE - 1, from === 0 ? { count: "exact" } : undefined);
+    if (error) throw error;
+    total ??= count ?? 0;
+    if (!data?.length) break; // fewer rows than counted: some were deleted meanwhile
+    from += data.length;
+    rows.push(...data);
+  }
+  return rows;
+}
 
 /**
  * Every version's comments for a track, by version id (#87), so switching versions needs no round trip. Read in pages,
@@ -17,28 +35,23 @@ const PAGE = 1000;
  */
 export async function getTrackComments(trackId: string): Promise<Record<string, CommentRow[]>> {
   const supabase = await createClient();
-  const byVersion: Record<string, CommentRow[]> = {};
-  const seen = new Set<string>();
-  let total: number | null = null;
-  for (let from = 0; total === null || from < total; ) {
-    const { data, error, count } = await supabase
+  const rows = await readAll((from, to, count) =>
+    supabase
       .from("comments")
-      .select(`version_id, ${COMMENT_COLUMNS}`, from === 0 ? { count: "exact" } : undefined)
+      .select(`version_id, ${COMMENT_COLUMNS}`, count)
       .eq("track_id", trackId)
       .order("at_ms", { ascending: true, nullsFirst: true })
       .order("created_at", { ascending: true })
       // A unique last key, so the order is stable from page to page.
       .order("id", { ascending: true })
-      .range(from, from + PAGE - 1);
-    if (error) throw error;
-    total ??= count ?? 0;
-    if (!data.length) break; // fewer rows than counted: some were deleted meanwhile
-    from += data.length;
-    for (const { version_id, ...c } of data) {
-      if (seen.has(c.id)) continue;
-      seen.add(c.id);
-      (byVersion[version_id] ??= []).push(c);
-    }
+      .range(from, to),
+  );
+  const byVersion: Record<string, CommentRow[]> = {};
+  const seen = new Set<string>();
+  for (const { version_id, ...c } of rows) {
+    if (seen.has(c.id)) continue;
+    seen.add(c.id);
+    (byVersion[version_id] ??= []).push(c);
   }
   return byVersion;
 }
@@ -50,24 +63,48 @@ export async function getTrackComments(trackId: string): Promise<Record<string, 
  */
 export async function getProjectAvatars(trackIds: readonly string[]): Promise<Record<string, Avatar>> {
   const supabase = await createClient();
-  const authors: { author_user_id: string | null; author_name: string }[] = [];
-  let total: number | null = null;
-  for (let from = 0; total === null || from < total; ) {
-    const { data, error, count } = await supabase
+  const authors = await readAll((from, to, count) =>
+    supabase
       .from("comments")
-      .select("author_user_id, author_name", from === 0 ? { count: "exact" } : undefined)
+      .select("author_user_id, author_name", count)
       .in("track_id", trackIds)
       .is("deleted_at", null)
       .order("created_at", { ascending: true })
       .order("id", { ascending: true })
-      .range(from, from + PAGE - 1);
-    if (error) throw error;
-    total ??= count ?? 0;
-    if (!data.length) break; // fewer rows than counted: some were deleted meanwhile
-    from += data.length;
-    authors.push(...data);
-  }
+      .range(from, to),
+  );
   return assignAvatars(authors);
+}
+
+/**
+ * The client's own comments and replies on a project's tracks, each with the replies in its thread (#927): which tracks
+ * they commented on an earlier version of, and what the studio answered. Never as a studio member.
+ */
+export async function getMyComments(projectId: string, userId: string): Promise<MyComment[]> {
+  const supabase = await createClient();
+  const rows = await readAll((from, to, count) =>
+    supabase
+      .from("comments")
+      .select(
+        "id, track_id, parent_id, resolved_at, tracks!inner (project_id), versions!comments_track_id_version_id_fkey (version_number), replies:comments!parent_id (author_name, author_is_studio, created_at)",
+        count,
+      )
+      .eq("tracks.project_id", projectId)
+      .eq("author_user_id", userId)
+      .eq("author_is_studio", false)
+      .is("deleted_at", null)
+      .order("created_at", { ascending: true })
+      .order("id", { ascending: true })
+      .range(from, to),
+  );
+  return rows.map(({ id, track_id, parent_id, resolved_at, versions, replies }) => ({
+    id,
+    track_id,
+    parent_id,
+    resolved_at,
+    version_number: versions.version_number,
+    replies,
+  }));
 }
 
 export async function getCommenter(user: User | null): Promise<Commenter> {

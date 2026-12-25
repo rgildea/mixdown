@@ -1,12 +1,13 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
+import { headers } from "next/headers";
 import type { Metadata } from "next";
 import { createClient } from "@/lib/supabase/server";
 import { getSessionUser } from "@/lib/auth";
 import { presignPlayback } from "@/lib/r2";
 import { VersionCard } from "@/components/version-card";
 import { ProjectPlayer, type NextTrack } from "@/components/project-player";
-import { getCommenter, getCurrentVersionCommentCounts, getProjectAvatars, getTrackComments } from "@/lib/comments";
+import { getCommenter, getCurrentVersionCommentCounts, getMyComments, getProjectAvatars, getTrackComments } from "@/lib/comments";
 import { cx, EmptyState } from "@/components/ui";
 import { ClientPreviewLine, ReviewHeader } from "@/components/review-header";
 import { BetaFooter } from "@/components/terms-note";
@@ -19,6 +20,7 @@ import { ReviewVerdict } from "./review-verdict";
 import { ReviewBar } from "./review-bar";
 import { RecordOpen } from "./record-open";
 import { getReviewStatus } from "@/lib/reviews";
+import { newMixes } from "@/lib/new-mix-rules";
 import { CommentCountProvider, CommentsLink } from "@/components/comments-link";
 import { getProjectStudioName, getProjectTitle } from "@/lib/workspace";
 import { clientFiles, isDelivered } from "@/lib/delivery-rules";
@@ -108,8 +110,10 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
     track && version ? await Promise.all([getTrackComments(track.id), getProjectAvatars(tracks.map((t) => t.id))]) : [{}, {}];
 
   const currentIds = tracks.flatMap((t) => (t.current_version_id ? [t.current_version_id] : []));
-  const [reviewStatus, membership, commenter, counts, studio, linkSettings, emailStatus, delivery] = await Promise.all([
+  const [reviewStatus, mine, membership, commenter, counts, studio, linkSettings, emailStatus, delivery] = await Promise.all([
     getReviewStatus(project.id),
+    // A returning client's earlier comments and the studio's answers (#927).
+    getMyComments(project.id, user.id),
     supabase.from("workspace_members").select("user_id").eq("workspace_id", project.workspace_id).eq("user_id", user.id).maybeSingle(),
     getCommenter(user),
     // The reviewer's own comments on each track's current version (#292): Request changes needs one (#637).
@@ -140,6 +144,15 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
   const commentsOff = link?.clients_can_comment === false && !membership.data;
   // The link's closing date, while it's open (#608): no row once it has passed, so the page never shows a past one.
   const openUntil = link?.expires_at ?? null;
+
+  // The tracks with a new mix for this client (#927). None for anyone who can't review, nor once the files lead the page.
+  const waiting = membership.data || commentsOff || released ? [] : newMixes(tracks, reviewStatus, mine);
+  // Opened with no track (a bookmark): on the first one that waits. Only as the page loads: a refresh after a comment or a
+  // review must not move the client to another track.
+  if (waiting.length > 0 && trackParam === undefined && (await headers()).get("sec-fetch-dest") === "document") {
+    redirect(`/review/${project.id}?track=${waiting[0].trackId}`);
+  }
+  const newMix = waiting.find((m) => m.trackId === track?.id);
 
   const reviewTracks: ReviewTrack[] = tracks.map((t) => {
     const cur = currentVersion(t.versions, t.current_version_id);
@@ -189,6 +202,7 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
           canReview={!membership.data}
           commentsOff={commentsOff}
           myComments={myComments}
+          newMixes={waiting}
           studio={studio}
           recordHref={`/review/${project.id}/record`}
           released={released}
@@ -200,7 +214,7 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
               : null
           }
         >
-        <CommentCountProvider initial={version ? threadCount(comments[version.id] ?? []) : 0} versionId={version?.id ?? null}>
+        <CommentCountProvider initial={version ? threadCount(comments[version.id] ?? []) : 0} versionId={version?.id ?? null} replies={newMix?.replies}>
           <div className="flex flex-col gap-1">
             {/* Who sent it (#80, mockup A): one quiet line once the studio has a name; none until then. */}
             {studio && (
@@ -304,6 +318,7 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
               previewUntilPaid={files.state === "locked"}
               between={sheet}
               verdict={<ReviewVerdict trackId={track.id} />}
+              newMix={newMix}
               nowPlaying={{ title: track.title, artist: project.artist || project.title, album: project.title }}
               tracks={album ? { prev: trackLink(near.prev), next: trackLink(near.next) } : undefined}
             />

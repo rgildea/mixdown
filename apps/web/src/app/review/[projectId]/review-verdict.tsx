@@ -6,7 +6,8 @@ import { PlayerVersionContext } from "@/components/version-review";
 import { LocalDate } from "@/components/local-date";
 import { StatusCell, WithdrawnLine } from "@/components/review-status";
 import { VerdictToggle } from "@/components/verdict-toggle";
-import { commentsFromYou, REASON_BELOW, say, trackStatus, withdrawnLine } from "@/lib/review-rules";
+import { saidLine } from "@/lib/new-mix-rules";
+import { commentsFromYou, nameList, REASON_BELOW, say, trackStatus, withdrawnLine } from "@/lib/review-rules";
 import { focusComposer, useReview } from "./review-context";
 import { WithdrawMine } from "./withdraw-mine";
 
@@ -51,15 +52,21 @@ export function ReviewVerdict({ trackId }: { trackId: string }) {
     );
   }
 
+  const newMix = r.newMixes.find((m) => m.trackId === t.id);
   const heading = (
     <span className="text-sm font-medium">
       Your review of {t.title} <span className="font-mono font-normal text-subtle">v{t.currentVersionNumber}</span>
+      {newMix && (
+        <Tag tone="accent" className="ml-2">
+          New mix
+        </Tag>
+      )}
     </span>
   );
   const mine = r.mine.has(t.id);
   const verdictOnRecord = row?.my_verdict && row.my_verdict_at ? { verdict: row.my_verdict, at: row.my_verdict_at } : null;
 
-  if (r.mode === "sent" && verdictOnRecord) {
+  if ((r.mode === "sent" || r.mode === "waiting") && verdictOnRecord) {
     return (
       <Row>
         {heading}
@@ -92,7 +99,23 @@ export function ReviewVerdict({ trackId }: { trackId: string }) {
     <Row>
       <span className="flex min-w-0 flex-col gap-0.5">
         {heading}
-        <span className="text-xs text-subtle">Approve it as it is, or ask for changes and say why in a comment.</span>
+        <span className="text-xs text-subtle" data-testid="verdict-line">
+          {newMix ? (
+            <>
+              {saidLine(newMix)}
+              {newMix.replies > 0 && (
+                <>
+                  {" "}
+                  <a href="#comments" className="text-foreground underline decoration-line-active underline-offset-4 hover:decoration-foreground">
+                    {nameList(newMix.repliedBy)} replied
+                  </a>
+                </>
+              )}
+            </>
+          ) : (
+            "Approve it as it is, or ask for changes and say why in a comment."
+          )}
+        </span>
       </span>
       <VerdictToggle
         title={t.title}

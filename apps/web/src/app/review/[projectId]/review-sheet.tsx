@@ -52,6 +52,14 @@ export function ReviewSheet({
     const st = trackStatus(r.status.get(t.id));
     const picked = reviewing ? r.picks[t.id] : undefined;
     if (picked) return picked === "approve" ? <Tag tone="success">Approve</Tag> : <Tag tone="danger">Request changes</Tag>;
+    if (r.newMixes.some((m) => m.trackId === t.id))
+      return (
+        <>
+          <Tag tone="accent">New mix</Tag>
+          {/* Someone else's verdict on the new mix still shows. */}
+          {st.kind !== "review" && <StatusCell status={st} />}
+        </>
+      );
     if (reviewing && notReviewed(st)) return <span className="text-xs text-subtle">Not reviewed</span>;
     return <StatusCell status={st} />;
   };

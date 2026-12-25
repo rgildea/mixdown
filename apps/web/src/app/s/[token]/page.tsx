@@ -8,6 +8,10 @@ import { TermsNote } from "@/components/terms-note";
 import { LocalDate } from "@/components/local-date";
 import { clientFiles, filesCount } from "@/lib/delivery-rules";
 import { isClosed, lastOpenMoment } from "@/lib/link-rules";
+import { getMyComments } from "@/lib/comments";
+import { getReviewStatus } from "@/lib/reviews";
+import { landingHeading, newMixes } from "@/lib/new-mix-rules";
+import { sortTracks } from "@/lib/project-rules";
 import { OpenButton } from "./open-button";
 
 // Link previews should say nothing about the project (the page doesn't know it until redeemed anyway). "Mixes" fits a
@@ -112,17 +116,36 @@ function SharedHeading({ studio, project }: { studio: string | null; project: Sh
  * (share_link_granted_project); then the title and delivery read through RLS as that visitor. Anyone else, a cookie-less
  * link preview included, gets null and the first-visit landing. The grant exists, so Open goes straight to the review
  * page (no redeem). Released files lead (#583, flow review #541 finding 9): "Your files for <project> are ready";
- * otherwise "Welcome back to <project>" (#619, flow review #538 finding 7, ADR 0028 point 11).
+ * then the tracks with a new mix for them (#927), and Open goes to the first; otherwise "Welcome back to <project>" (#619,
+ * flow review #538 finding 7, ADR 0028 point 11).
  */
-async function ReturningLanding({ token, studio, closesAt }: { token: string; studio: string | null; closesAt: string | null }) {
+async function ReturningLanding({
+  token,
+  userId,
+  studio,
+  closesAt,
+}: {
+  token: string;
+  userId: string;
+  studio: string | null;
+  closesAt: string | null;
+}) {
   const supabase = await createClient();
   const { data: projectId, error } = await supabase.rpc("share_link_granted_project", { link_token: token });
   if (error) console.error("share_link_granted_project:", error.code, error.message);
   if (!projectId) return null;
-  const [project, delivery] = await Promise.all([
-    supabase.from("projects").select("title").eq("id", projectId).maybeSingle(),
+  const [project, delivery, status, mine, link] = await Promise.all([
+    supabase
+      .from("projects")
+      .select("title, tracks!tracks_project_fkey (id, title, position, created_at)")
+      .eq("id", projectId)
+      .maybeSingle(),
     supabase.rpc("client_delivery", { p_project_id: projectId }),
+    getReviewStatus(projectId),
+    getMyComments(projectId, userId),
+    supabase.rpc("review_link_settings", { p_project_id: projectId }).maybeSingle(),
   ]);
+  if (link.error) throw link.error;
   if (project.error || !project.data) return null;
   if (delivery.error) console.error("client_delivery:", delivery.error.code, delivery.error.message);
   const files = delivery.error ? null : clientFiles(delivery.data);
@@ -145,11 +168,22 @@ async function ReturningLanding({ token, studio, closesAt }: { token: string; st
     );
   }
   const from = studio ? `From ${studio}` : null;
+  // A link with comments and reviews off (#639) only listens: nothing waits for them.
+  const waiting = link.data?.clients_can_comment === false ? [] : newMixes(sortTracks(project.data.tracks), status, mine);
+  const answered = waiting.reduce((n, m) => n + m.answered.length, 0);
   return (
     <Shell>
-      <h1 className="break-words text-title font-semibold text-balance">Welcome back to {project.data.title}</h1>
-      {(from || closesAt) && (
+      <h1 className="break-words text-title font-semibold text-balance">
+        {waiting.length > 0 ? landingHeading(waiting) : `Welcome back to ${project.data.title}`}
+      </h1>
+      {(waiting.length > 0 || from || closesAt) && (
         <p className="text-muted">
+          {waiting.length > 0 && (
+            <>
+              <span className="font-medium text-foreground">{project.data.title}</span>
+              {(from || closesAt) && " · "}
+            </>
+          )}
           {from}
           {from && closesAt && " · "}
           {closesAt && (
@@ -157,9 +191,14 @@ async function ReturningLanding({ token, studio, closesAt }: { token: string; st
               {from ? "open" : "Open"} until <LocalDate iso={lastOpenMoment(closesAt)} format="day" />
             </>
           )}
+          {answered > 0 && (
+            <span className="block">
+              {studio ? "They" : "The studio"} also replied to your {answered === 1 ? "comment" : "comments"}.
+            </span>
+          )}
         </p>
       )}
-      <ButtonLink href={`/review/${projectId}`} variant="primary" size="lg">
+      <ButtonLink href={`/review/${projectId}${waiting.length > 0 ? `?track=${waiting[0].trackId}` : ""}`} variant="primary" size="lg">
         Open
       </ButtonLink>
     </Shell>
@@ -223,7 +262,7 @@ export default async function SharePage({ params }: PageProps<"/s/[token]">) {
     const { landing, studio, project } = await linkLanding(token, true);
     if (landing.state === "closed") return <ClosedLink closesAt={landing.closesAt} />;
     if (landing.state === "gone") return <InactiveLink />;
-    const returning = await ReturningLanding({ token, studio, closesAt: landing.closesAt });
+    const returning = await ReturningLanding({ token, userId: user.id, studio, closesAt: landing.closesAt });
     if (returning) return returning;
     return (
       <Shell>
@@ -243,7 +282,7 @@ export default async function SharePage({ params }: PageProps<"/s/[token]">) {
   if (landing.state === "closed") return <ClosedLink closesAt={landing.closesAt} />;
   if (landing.state === "gone") return <InactiveLink />;
   // A returning client (an anonymous session with a live grant): welcome back, or the files are out (#583, #619).
-  const returning = user ? await ReturningLanding({ token, studio, closesAt: landing.closesAt }) : null;
+  const returning = user ? await ReturningLanding({ token, userId: user.id, studio, closesAt: landing.closesAt }) : null;
   if (returning) return returning;
   return (
     <Shell>

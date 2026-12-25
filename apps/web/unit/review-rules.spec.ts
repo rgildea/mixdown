@@ -203,6 +203,9 @@ const row = (r: Partial<ReviewStatusRow>): ReviewStatusRow => ({
   also_approved: [],
   requested_by: [],
   my_approval_id: null,
+  my_last_verdict: null,
+  my_last_version_number: null,
+  my_last_verdict_at: null,
   ...r,
 });
 
@@ -468,7 +471,7 @@ test("showsReviewNotes: only once a review has a note (#584)", () => {
 });
 
 test("reviewMode: status for whoever can't review, sent once a review is on record, reviewing while changing it (#624)", () => {
-  const base = { canReview: true, commentsOff: false, sentAt: null, dirty: false, changing: false };
+  const base = { canReview: true, commentsOff: false, sentAt: null, dirty: false, changing: false, waiting: false };
   expect(reviewMode(base)).toBe("reviewing");
   expect(reviewMode({ ...base, canReview: false, sentAt: "2026-12-10T03:44:00Z" })).toBe("status");
   expect(reviewMode({ ...base, commentsOff: true })).toBe("status");
@@ -477,4 +480,10 @@ test("reviewMode: status for whoever can't review, sent once a review is on reco
   // A pick on a new mix, or Change, opens the review again; nothing on record yet stays reviewing.
   expect(reviewMode({ ...sent, dirty: true })).toBe("reviewing");
   expect(reviewMode({ ...sent, changing: true })).toBe("reviewing");
+  // Back to a new mix (#927): it waits, with or without another verdict on record, until they pick something.
+  expect(reviewMode({ ...sent, waiting: true })).toBe("waiting");
+  expect(reviewMode({ ...base, waiting: true })).toBe("waiting");
+  expect(reviewMode({ ...sent, waiting: true, dirty: true })).toBe("reviewing");
+  expect(reviewMode({ ...sent, waiting: true, changing: true })).toBe("reviewing");
+  expect(reviewMode({ ...sent, waiting: true, commentsOff: true })).toBe("status");
 });

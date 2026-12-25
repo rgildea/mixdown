@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { Button, Card, cx, ErrorText, Switch } from "@/components/ui";
 import { CommentItem, focusIfLost, type CommentLoop } from "@/components/comment-item";
 import type { Avatar } from "@/lib/avatar-rules";
+import type { NewMix } from "@/lib/new-mix-rules";
 import { changeComment, resolveAllComments } from "@/app/comment-actions";
 import {
   commentActions,
@@ -38,6 +39,8 @@ type Version = ViewVersion & { name: string };
  * next comment, else the previous one, else the Comments heading (#687).
  * Replies (#266) show open under their comment in every view; the views and counts list threads. The studio gets
  * Resolve all on the version in the player once it has two or more open comments.
+ * Back to a new mix (#927), a client finds the comments the studio answered above This version's, under their own version,
+ * until they resolve them or review the new mix. The counts don't change: they still belong to the earlier version.
  */
 export function CommentList({
   versions,
@@ -54,6 +57,7 @@ export function CommentList({
   onSelect,
   loopFor,
   onDeleted,
+  newMix,
   className,
 }: {
   versions: readonly Version[];
@@ -75,6 +79,8 @@ export function CommentList({
   /** A comment's loop control (#548), null where it has no range to loop. */
   loopFor: (c: CommentRow) => CommentLoop | null;
   onDeleted: (id: string) => void;
+  /** A returning client's new mix (#927): their answered comments on earlier versions lead This version. */
+  newMix?: NewMix;
   /** The two-pane layout's sticky, scrolling pane (#471). */
   className?: string;
 }) {
@@ -178,7 +184,8 @@ export function CommentList({
     setView(next);
   }
 
-  function item(versionId: string, c: CommentRow, versionTag?: string) {
+  /** `leaves`: resolving it takes it off this list (#927). */
+  function item(versionId: string, c: CommentRow, versionTag?: string, leaves = false) {
     const current = versionId === currentId;
     const thread = replies.get(c.id) ?? [];
     const studioReplied = thread.some((r) => r.author_is_studio);
@@ -214,7 +221,7 @@ export function CommentList({
               selectors: [`${rowSelector(c.id)}[data-testid="resolved-undo"] button`],
               orHeading: false,
             };
-          } else if (change === "resolved" && !showResolved) {
+          } else if (change === "resolved" && (!showResolved || leaves)) {
             moveOn(c.id);
           } // Otherwise it's still listed: the comment takes focus back to its Reopen or Resolve itself.
           around.current.delete(c.id);
@@ -234,12 +241,31 @@ export function CommentList({
     body = <p className="text-sm text-subtle">No comments yet.</p>;
   } else if (view === "version") {
     const shown = showResolved ? here : here.filter((c) => c.resolved_at === null);
-    const elsewhere = here.length === 0 ? elsewhereNote(byVersion, versions, playerVersionId) : null;
+    const answered = commentGroups(byVersion, versions, false)
+      .filter((g) => g.version.id !== playerVersionId)
+      .map((g) => ({ ...g, comments: g.comments.filter((c) => newMix?.answered.includes(c.id)) }))
+      .filter((g) => g.comments.length > 0);
+    const none = `No comments on v${player?.version_number} yet.`;
+    const elsewhere = here.length === 0 && answered.length === 0 ? elsewhereNote(byVersion, versions, playerVersionId) : null;
     body = (
       <>
-        {here.length === 0 && (
+        {answered.length > 0 && (
+          <div className={cx("-mx-4 flex flex-col", shown.length > 0 && "-mb-3")} data-testid="answered">
+            {answered.map(({ version, comments }) => (
+              <div key={version.id} className="flex flex-col">
+                <GroupHeading>
+                  v{version.version_number} · {newMix?.reviewed ? "Answered since your review" : "Answered"}
+                </GroupHeading>
+                <ol className="flex flex-col">{comments.map((c) => item(version.id, c, undefined, true))}</ol>
+              </div>
+            ))}
+            {shown.length > 0 && <GroupHeading>v{player?.version_number}</GroupHeading>}
+          </div>
+        )}
+        {here.length === 0 && answered.length > 0 && <Footnote>{none}</Footnote>}
+        {here.length === 0 && answered.length === 0 && (
           <p className="text-sm text-subtle">
-            No comments on v{player?.version_number} yet.
+            {none}
             {elsewhere && (
               <>
                 {" "}
@@ -362,6 +388,15 @@ export function CommentList({
 
 function rowSelector(id: string) {
   return `[data-comment-id="${id}"]`;
+}
+
+/** The band above comments of a version other than the player's in This version (#927), as All versions' groups have. */
+function GroupHeading({ children }: { children: React.ReactNode }) {
+  return (
+    <h3 className="border-y border-line bg-surface-sunken px-4 py-2 font-mono text-[11px] leading-4 font-normal tracking-[.06em] text-subtle uppercase">
+      {children}
+    </h3>
+  );
 }
 
 /** A line under the list, across the card, above a rule. */
