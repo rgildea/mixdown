@@ -134,18 +134,14 @@ async function ReturningLanding({
   const { data: projectId, error } = await supabase.rpc("share_link_granted_project", { link_token: token });
   if (error) console.error("share_link_granted_project:", error.code, error.message);
   if (!projectId) return null;
-  const [project, delivery, status, mine, link] = await Promise.all([
+  const [project, delivery] = await Promise.all([
     supabase
       .from("projects")
       .select("title, tracks!tracks_project_fkey (id, title, position, created_at)")
       .eq("id", projectId)
       .maybeSingle(),
     supabase.rpc("client_delivery", { p_project_id: projectId }),
-    getReviewStatus(projectId),
-    getMyComments(projectId, userId),
-    supabase.rpc("review_link_settings", { p_project_id: projectId }).maybeSingle(),
   ]);
-  if (link.error) throw link.error;
   if (project.error || !project.data) return null;
   if (delivery.error) console.error("client_delivery:", delivery.error.code, delivery.error.message);
   const files = delivery.error ? null : clientFiles(delivery.data);
@@ -167,6 +163,13 @@ async function ReturningLanding({
       </Shell>
     );
   }
+  // Read only once no files lead the page (#927).
+  const [status, mine, link] = await Promise.all([
+    getReviewStatus(projectId),
+    getMyComments(projectId, userId),
+    supabase.rpc("review_link_settings", { p_project_id: projectId }).maybeSingle(),
+  ]);
+  if (link.error) throw link.error;
   const from = studio ? `From ${studio}` : null;
   // A link with comments and reviews off (#639) only listens: nothing waits for them.
   const waiting = link.data?.clients_can_comment === false ? [] : newMixes(sortTracks(project.data.tracks), status, mine);

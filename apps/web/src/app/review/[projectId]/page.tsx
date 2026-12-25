@@ -110,10 +110,8 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
     track && version ? await Promise.all([getTrackComments(track.id), getProjectAvatars(tracks.map((t) => t.id))]) : [{}, {}];
 
   const currentIds = tracks.flatMap((t) => (t.current_version_id ? [t.current_version_id] : []));
-  const [reviewStatus, mine, membership, commenter, counts, studio, linkSettings, emailStatus, delivery] = await Promise.all([
+  const [reviewStatus, membership, commenter, counts, studio, linkSettings, emailStatus, delivery] = await Promise.all([
     getReviewStatus(project.id),
-    // A returning client's earlier comments and the studio's answers (#927).
-    getMyComments(project.id, user.id),
     supabase.from("workspace_members").select("user_id").eq("workspace_id", project.workspace_id).eq("user_id", user.id).maybeSingle(),
     getCommenter(user),
     // The reviewer's own comments on each track's current version (#292): Request changes needs one (#637).
@@ -145,8 +143,10 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
   // The link's closing date, while it's open (#608): no row once it has passed, so the page never shows a past one.
   const openUntil = link?.expires_at ?? null;
 
-  // The tracks with a new mix for this client (#927). None for anyone who can't review, nor once the files lead the page.
-  const waiting = membership.data || commentsOff || released ? [] : newMixes(tracks, reviewStatus, mine);
+  // The tracks with a new mix for this client (#927). None for anyone who can't review, nor once the files lead the page:
+  // their comments aren't read then.
+  const waiting =
+    membership.data || commentsOff || released ? [] : newMixes(tracks, reviewStatus, await getMyComments(project.id, user.id));
   // Opened with no track (a bookmark): on the first one that waits. Only as the page loads: a refresh after a comment or a
   // review must not move the client to another track.
   if (waiting.length > 0 && trackParam === undefined && (await headers()).get("sec-fetch-dest") === "document") {
