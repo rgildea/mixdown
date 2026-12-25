@@ -15,7 +15,7 @@ test("the header says Not opened yet until a client's review page shows, then Op
 
   // The studio's own look at the client's page isn't an opening.
   await page.goto(`/review/${projectId}`);
-  await expect(page.getByText("The studio can see when this link was opened.")).toBeVisible();
+  await expect(page.getByText("The studio can see when this link was opened and what was played.")).toBeVisible();
   await page.waitForLoadState("networkidle");
 
   // Nor is the landing page, before Listen.
@@ -28,7 +28,7 @@ test("the header says Not opened yet until a client's review page shows, then Op
   const first = opened(client);
   await client.getByRole("button", { name: "Listen" }).click();
   expect((await first).status()).toBe(204);
-  await expect(client.getByText("The studio can see when this link was opened.")).toBeVisible();
+  await expect(client.getByText("The studio can see when this link was opened and what was played.")).toBeVisible();
   await page.reload();
   await expect(line(page)).toContainText(/Client’s turn\. Opened (just now|1 min ago)\./);
 

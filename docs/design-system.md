@@ -408,7 +408,9 @@ Where a control goes is decided by how often it's used, not by when it was added
   amber while files are dragged over the page. A track with no mix has a dashed player slot, "No mix uploaded yet" with
   its one "Upload mix" (S9: its sheet row shows only ⋯); while its first upload runs the slot shows that upload, its file,
   progress and Cancel (S1). Track rows stay quiet (#464): only the selected row shows its secondary "Upload
-  v{n}" (none before its first mix); no row has a pencil (the heading's pencil renames the selected track); each row's ⋯ has Upload v{n}… and
+  v{n}" (none before its first mix); once the project is shared the line under each title ends with who played the
+  current version (#454: "Partly played by J.M.", "Not played"; a single has it after "1 track"), and the version picker
+  says it per version, with who hasn't; no row has a pencil (the heading's pencil renames the selected track); each row's ⋯ has Upload v{n}… and
   Rename…, which selects that track and opens the heading's rename field. Any row still takes a dropped file, and so does
   the player (#769): while a file is over it, a dashed `primary` edge (`danger` when it refuses several files) and the badge
   "v3 of Overpass". Nothing on the player hints at it at rest. The comment box inside the card is part of the

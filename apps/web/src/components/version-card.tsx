@@ -96,6 +96,8 @@ export function VersionCard({
         ...(canSetCurrent && { original_filename: v.original_filename }),
         // A delivery render (#103) is the studio's business too.
         ...(canSetCurrent && { delivers_for_version_id: v.delivers_for_version_id ?? null }),
+        // What clients played of it (#454).
+        ...(canSetCurrent && { played: v.played }),
         size_bytes: v.size_bytes,
         duration_ms: v.duration_ms,
         peaks: v.peaks,

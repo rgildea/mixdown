@@ -315,7 +315,10 @@ and calls `redeem_share_link`, which gives that user a `project_access` grant. R
 at once, because RLS checks the grant is still live on every read (`grant_is_live`: not revoked, not past its closing
 date, and the link's current password typed, ADR 0028). A link with a password asks for it on the landing; adding or
 changing it asks every client already in to type it again. When the review page shows in a client's browser it calls
-`record_link_open`, which keeps the link's first and last opening for the studio only (`share_link_opens`, ADR 0033).
+`record_link_open`, which keeps the link's first and last opening for the studio only (`share_link_opens`, ADR 0033). While
+a client plays, `record-plays.tsx` adds up how long each version was heard, following whatever the deck has audible, and
+saves it through `record_version_play` as one total per client and version (`version_plays`); the project page shows it on
+each track's line and in the version picker (`lib/play-rules.ts`).
 
 **Preview databases and CI** (ADR 0018, `.github/workflows/`). Every PR gets its own Supabase database ("branching"),
 built from the migrations, and Vercel builds a preview of the app against it. Merging applies the migrations to
