@@ -205,7 +205,7 @@ export function ReviewBar() {
               </div>
               <span className="flex shrink-0 items-center gap-3">
                 {/* With a review sent, Cancel goes back to it and drops the draft (#774), even once something is picked. */}
-                {r.sentAt && !r.waiting && (
+                {r.sentAt && (!r.waiting || r.changing) && (
                   <Button variant="link" onClick={r.discard}>
                     Cancel
                   </Button>

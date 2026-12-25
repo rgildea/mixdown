@@ -3,14 +3,14 @@
 
 import { nameList, type ReviewStatusRow } from "@/lib/review-rules";
 
-/** One of the client's own comments or replies, with the studio's side of its thread. */
+/** One of the client's own comments or replies, with the studio's replies in its thread. */
 export type MyComment = {
   id: string;
   track_id: string;
   version_number: number;
   parent_id: string | null;
   resolved_at: string | null;
-  replies: { author_name: string; author_is_studio: boolean; created_at: string }[];
+  studioReplies: { author_name: string; created_at: string }[];
 };
 
 export type NewMix = {
@@ -52,7 +52,7 @@ export function newMixes(
     const since = row.my_last_verdict_at;
     const threads = earlier.flatMap((c) => {
       if (c.parent_id !== null || c.resolved_at !== null) return [];
-      const replies = c.replies.filter((r) => r.author_is_studio && (since === null || Date.parse(r.created_at) > Date.parse(since)));
+      const replies = c.studioReplies.filter((r) => since === null || Date.parse(r.created_at) > Date.parse(since));
       return replies.length ? [{ id: c.id, replies }] : [];
     });
     const replies = threads.flatMap((x) => x.replies);

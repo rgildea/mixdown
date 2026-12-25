@@ -77,33 +77,47 @@ export async function getProjectAvatars(trackIds: readonly string[]): Promise<Re
 }
 
 /**
- * The client's own comments and replies on a project's tracks, each with the replies in its thread (#927): which tracks
- * they commented on an earlier version of, and what the studio answered. Never as a studio member.
+ * The client's own comments and replies on a project's tracks, each with the studio's replies in its thread (#927): which
+ * tracks they commented on an earlier version of, and what the studio answered. Never as a studio member. Two reads, as
+ * PostgREST can't join comments to their replies (the key to the parent has three columns).
  */
 export async function getMyComments(projectId: string, userId: string): Promise<MyComment[]> {
   const supabase = await createClient();
-  const rows = await readAll((from, to, count) =>
-    supabase
-      .from("comments")
-      .select(
-        "id, track_id, parent_id, resolved_at, tracks!inner (project_id), versions!comments_track_id_version_id_fkey (version_number), replies:comments!parent_id (author_name, author_is_studio, created_at)",
-        count,
-      )
-      .eq("tracks.project_id", projectId)
-      .eq("author_user_id", userId)
-      .eq("author_is_studio", false)
-      .is("deleted_at", null)
-      .order("created_at", { ascending: true })
-      .order("id", { ascending: true })
-      .range(from, to),
-  );
-  return rows.map(({ id, track_id, parent_id, resolved_at, versions, replies }) => ({
+  const [mine, replies] = await Promise.all([
+    readAll((from, to, count) =>
+      supabase
+        .from("comments")
+        .select(
+          "id, track_id, parent_id, resolved_at, tracks!inner (project_id), versions!comments_track_id_version_id_fkey (version_number)",
+          count,
+        )
+        .eq("tracks.project_id", projectId)
+        .eq("author_user_id", userId)
+        .eq("author_is_studio", false)
+        .is("deleted_at", null)
+        .order("created_at", { ascending: true })
+        .order("id", { ascending: true })
+        .range(from, to),
+    ),
+    readAll((from, to, count) =>
+      supabase
+        .from("comments")
+        .select("parent_id, author_name, created_at, tracks!inner (project_id)", count)
+        .eq("tracks.project_id", projectId)
+        .eq("author_is_studio", true)
+        .not("parent_id", "is", null)
+        .order("created_at", { ascending: true })
+        .order("id", { ascending: true })
+        .range(from, to),
+    ),
+  ]);
+  return mine.map(({ id, track_id, parent_id, resolved_at, versions }) => ({
     id,
     track_id,
     parent_id,
     resolved_at,
     version_number: versions.version_number,
-    replies,
+    studioReplies: replies.filter((r) => r.parent_id === id).map(({ author_name, created_at }) => ({ author_name, created_at })),
   }));
 }
 

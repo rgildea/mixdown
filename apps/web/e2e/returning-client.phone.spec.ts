@@ -19,7 +19,7 @@ test("a new mix on a phone: named on the landing, opened first, with a link down
   await expect(client.getByRole("heading", { name: `${titles[1]} has a new mix` })).toBeVisible();
   await client.getByRole("link", { name: "Open", exact: true }).click();
   await expect(client).toHaveURL(new RegExp(`track=${b}$`));
-  await expect(client.getByRole("row", { name: titles[1], exact: true }).getByText("New mix")).toBeVisible();
+  await expect(client.getByRole("row", { name: titles[1], exact: true }).getByText("New mix").filter({ visible: true })).toHaveCount(1);
   await expect(client.getByTestId("verdict-line").getByRole("link", { name: "R.G. replied" })).toBeVisible();
   await expect(client.getByText("Down 1.5 dB on v2")).not.toBeInViewport();
   await client.getByTestId("comments-link").getByRole("link", { name: "1 reply" }).click();

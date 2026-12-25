@@ -59,7 +59,9 @@ test("after a review: the landing names the track, Open goes to it, the reply is
   await client.getByTestId("verdict").getByRole("button", { name: "Approve", exact: true }).click();
   await expect(bar(client).getByTestId("review-counts")).toContainText("1 approve");
   await bar(client).getByRole("button", { name: "Submit review" }).click();
-  await client.getByRole("dialog", { name: "Send your review?" }).getByRole("button", { name: "Send review" }).click();
+  const send = client.getByRole("dialog", { name: "Send your review?" });
+  await send.getByLabel("Your name").fill("J.M."); // the seeded comment and review didn't save it in this browser
+  await send.getByRole("button", { name: "Send review" }).click();
   await expect(bar(client)).toContainText("Review sent");
   await expect(client).toHaveURL(new RegExp(`track=${b}$`));
   await expect(cell(client, titles[1])).toContainText("Approved");

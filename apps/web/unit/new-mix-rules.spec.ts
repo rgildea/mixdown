@@ -18,9 +18,9 @@ const row = (id: string, current: number | null, last: [ReviewStatusRow["my_last
   my_last_verdict_at: last ? (last[2] ?? "2026-12-20T12:00:00+00:00") : null,
 });
 const comment = (track: string, version: number, more: Partial<MyComment> = {}): MyComment => ({
-  id: `${track}-c${version}`, track_id: track, version_number: version, parent_id: null, resolved_at: null, replies: [], ...more,
+  id: `${track}-c${version}`, track_id: track, version_number: version, parent_id: null, resolved_at: null, studioReplies: [], ...more,
 });
-const reply = (at: string, by = "R.G.", studio = true) => ({ author_name: by, author_is_studio: studio, created_at: at });
+const reply = (at: string, by = "R.G.") => ({ author_name: by, created_at: at });
 const T = [{ id: "a", title: "Low Tide" }, { id: "b", title: "Glasshouse" }, { id: "c", title: "Northbound" }];
 const ids = (rows: ReviewStatusRow[], comments: MyComment[] = []) => newMixes(T, rows, comments).map((m) => m.trackId);
 
@@ -59,14 +59,13 @@ test("answered: their open comments on earlier versions that the studio replied 
   };
   const after = "2026-12-21T09:00:00+00:00";
   const asked = row("b", 2, ["request_changes", 1]);
-  expect(answered(asked, [comment("b", 1, { replies: [reply(after), reply(after, "K.")] })])).toEqual([["b-c1"], 2, ["R.G.", "K."]]);
-  // Resolved, on the current version, a client's reply, or a reply from before the review they sent: nothing new.
-  expect(answered(asked, [comment("b", 1, { replies: [reply(after)], resolved_at: after })])).toEqual([[], 0, []]);
-  expect(answered(asked, [comment("b", 2, { replies: [reply(after)] })])).toEqual([[], 0, []]);
-  expect(answered(asked, [comment("b", 1, { replies: [reply(after, "D.", false)] })])).toEqual([[], 0, []]);
-  expect(answered(asked, [comment("b", 1, { replies: [reply("2026-12-19T09:00:00+00:00")] })])).toEqual([[], 0, []]);
+  expect(answered(asked, [comment("b", 1, { studioReplies: [reply(after), reply(after, "K.")] })])).toEqual([["b-c1"], 2, ["R.G.", "K."]]);
+  // Resolved, on the current version, or a reply from before the review they sent: nothing new.
+  expect(answered(asked, [comment("b", 1, { studioReplies: [reply(after)], resolved_at: after })])).toEqual([[], 0, []]);
+  expect(answered(asked, [comment("b", 2, { studioReplies: [reply(after)] })])).toEqual([[], 0, []]);
+  expect(answered(asked, [comment("b", 1, { studioReplies: [reply("2026-12-19T09:00:00+00:00")] })])).toEqual([[], 0, []]);
   // Never sent a review: any reply is news.
-  expect(answered(row("b", 2), [comment("b", 1, { replies: [reply("2026-12-19T09:00:00+00:00")] })])).toEqual([["b-c1"], 1, ["R.G."]]);
+  expect(answered(row("b", 2), [comment("b", 1, { studioReplies: [reply("2026-12-19T09:00:00+00:00")] })])).toEqual([["b-c1"], 1, ["R.G."]]);
 });
 
 test("the landing names one or two tracks and counts from three; the bar names two, then how many more", () => {

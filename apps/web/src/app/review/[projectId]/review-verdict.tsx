@@ -1,7 +1,7 @@
 "use client";
 
 import { use, useEffect } from "react";
-import { Tag, cx } from "@/components/ui";
+import { Button, Tag, cx } from "@/components/ui";
 import { PlayerVersionContext } from "@/components/version-review";
 import { LocalDate } from "@/components/local-date";
 import { StatusCell, WithdrawnLine } from "@/components/review-status";
@@ -75,6 +75,12 @@ export function ReviewVerdict({ trackId }: { trackId: string }) {
           <span>
             sent <LocalDate iso={verdictOnRecord.at} format="day" />
           </span>
+          {/* While a new mix waits (#927) the bar leads to it, so changing what they sent starts here. */}
+          {r.mode === "waiting" && (
+            <Button variant="subtle-link" className="text-xs" onClick={() => r.setChanging(true)}>
+              Change
+            </Button>
+          )}
         </span>
       </Row>
     );
