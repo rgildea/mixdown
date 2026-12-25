@@ -191,6 +191,10 @@ export type ReviewStatusRow = {
   /** The caller's own latest verdict on the current version, and when (#583): the folded review line after release. */
   my_verdict?: string | null;
   my_verdict_at?: string | null;
+  /** The caller's own latest verdict on the newest version they reviewed, up to the current one (#927). */
+  my_last_verdict: Verdict | "withdrawn" | null;
+  my_last_version_number: number | null;
+  my_last_verdict_at: string | null;
 };
 
 /** project_review_status.withdrawn (#235). */
@@ -492,15 +496,24 @@ export function myReviewLine(
   return { text: `You ${parts.join(" and ")}`, at };
 }
 
-export type ReviewMode = "status" | "reviewing" | "sent";
+export type ReviewMode = "status" | "reviewing" | "sent" | "waiting";
 
 /**
  * What the client's review page shows (#624, review C3): "status" for anyone who can't review here (a studio member, or
  * a link with comments and reviews off, #639); "sent" once they have a review on record and aren't changing it, the
- * same after a reload; else "reviewing". A pick or a note in progress is always reviewing.
+ * same after a reload; else "reviewing". A pick or a note in progress is always reviewing. "waiting" (#927): they have
+ * reviewed before, a track has a new mix for them, and they haven't picked anything yet.
  */
-export function reviewMode(p: { canReview: boolean; commentsOff: boolean; sentAt: string | null; dirty: boolean; changing: boolean }): ReviewMode {
+export function reviewMode(p: {
+  canReview: boolean;
+  commentsOff: boolean;
+  sentAt: string | null;
+  dirty: boolean;
+  changing: boolean;
+  waiting: boolean;
+}): ReviewMode {
   if (!p.canReview || p.commentsOff) return "status";
+  if (p.waiting && !p.dirty && !p.changing) return "waiting";
   return p.sentAt && !p.dirty && !p.changing ? "sent" : "reviewing";
 }
 

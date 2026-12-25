@@ -12,6 +12,7 @@ import {
   type ReviewStatusRow,
   type Verdict,
 } from "@/lib/review-rules";
+import type { NewMix } from "@/lib/new-mix-rules";
 import type { TrackFile } from "@/components/delivery-files";
 
 export type ReviewTrack = {
@@ -80,6 +81,8 @@ type Props = {
   commentsOff: boolean;
   /** The reviewer's own comments on each track's current version (#292), by track id; fresh after each comment. */
   myComments: Record<string, number>;
+  /** The tracks with a new mix for this client (#927), in track order; none for anyone who can't review. */
+  newMixes: NewMix[];
   studio: string | null;
   recordHref: string;
   /** Files released or waiting on payment (#583): a client with nothing to change sees the review folded to one line. */
@@ -151,7 +154,9 @@ function useReviewState(p: Props) {
   // When the review on record was sent: the caller's latest verdict on a current version, read back on every visit.
   const onRecord = myReviewLine(tracks, rows);
   const sentAt = onRecord?.at ?? justSent?.at ?? null;
-  const mode: ReviewMode = reviewMode({ canReview: p.canReview, commentsOff: p.commentsOff, sentAt, dirty, changing });
+  // A client who only commented hasn't sent a review: their bar stays the unsent review's (#927).
+  const waiting = p.newMixes.length > 0 && rows.some((r) => r.my_last_verdict);
+  const mode: ReviewMode = reviewMode({ canReview: p.canReview, commentsOff: p.commentsOff, sentAt, dirty, changing, waiting });
   // After release the review stops leading (#583): one line until the client opens it.
   const folded = mode === "reviewing" && p.released && !dirty && !changing;
   // Set by the open track's verdict row: puts the current version on screen and opens its comment box (C6).
@@ -227,6 +232,7 @@ function useReviewState(p: Props) {
     setConfirming,
     dirty,
     sentAt,
+    waiting,
     mode,
     folded,
     commentOnCurrent,

@@ -2,6 +2,7 @@ import type { Avatar } from "@/lib/avatar-rules";
 import { VersionReview, type Version, type VersionDrop } from "@/components/version-review";
 import type { Commenter, CommentRow } from "@/lib/comment-rules";
 import { latestVersion } from "@/lib/version-rules";
+import type { NewMix } from "@/lib/new-mix-rules";
 import { matchGains } from "@/lib/loudness-rules";
 import type { TrackLink } from "@/components/transport";
 
@@ -23,6 +24,7 @@ export function VersionCard({
   previewUntilPaid = false,
   between,
   verdict,
+  newMix,
   actions,
   versionDrop,
   startMs,
@@ -49,6 +51,8 @@ export function VersionCard({
   between?: React.ReactNode;
   /** The client's verdict on the open track, under the transport (#624). */
   verdict?: React.ReactNode;
+  /** The open track's new mix for a returning client (#927): the comments the studio answered lead the list. */
+  newMix?: NewMix;
   /** Studio only: a single's Upload and ⋯ menu in the player (#246). */
   actions?: React.ReactNode;
   /** Studio only (#769): the player takes a dropped file as the track's next version. */
@@ -132,6 +136,7 @@ export function VersionCard({
       previewUntilPaid={previewUntilPaid}
       between={between}
       verdict={verdict}
+      newMix={newMix}
       actions={actions}
       versionDrop={versionDrop}
       startMs={startMs}

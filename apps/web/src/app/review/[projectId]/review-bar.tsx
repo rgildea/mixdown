@@ -2,7 +2,7 @@
 
 import { useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Alert, Button, Dialog, ErrorText, Input, Tag, cx, type DialogHandle } from "@/components/ui";
+import { Alert, Button, ButtonLink, Dialog, ErrorText, Input, Tag, cx, type DialogHandle } from "@/components/ui";
 import { LocalDate } from "@/components/local-date";
 import { trackNumber } from "@/lib/project-rules";
 import {
@@ -21,6 +21,7 @@ import {
   reviewSummary,
   trackStatus,
 } from "@/lib/review-rules";
+import { waitingHeading, waitingLine } from "@/lib/new-mix-rules";
 import { submitReview } from "@/app/review-actions";
 import { useReview } from "./review-context";
 
@@ -28,7 +29,8 @@ import { useReview } from "./review-context";
  * The review bar along the bottom of the client's page, on every track (#624, mockup B2): "Your review · 1 approve ·
  * 1 request changes · 1 to go" and Submit review, with Approve all on an album. Once sent (B4, review C3): "Review sent",
  * when and as whom, and Change, the same after a reload. Submit opens the send dialog (B3), which holds the note and
- * names each track and version the client's name goes on. Nothing for anyone who can't review here.
+ * names each track and version the client's name goes on. Back to a new mix (#927): "1 new mix to review", which track, and
+ * the way to it while another one is open. Nothing for anyone who can't review here.
  */
 export function ReviewBar() {
   const r = useReview();
@@ -52,6 +54,9 @@ export function ReviewBar() {
     r.myComments,
   );
   const openTrack = r.open === -1 ? null : r.tracks[r.open];
+  // The tracks with a mix that have no new one for this client: "you approved the other 3".
+  const others = r.tracks.filter((t) => t.currentVersionId && !r.newMixes.some((m) => m.trackId === t.id));
+  const onNewMix = r.newMixes.some((m) => m.trackId === openTrack?.id);
 
   function openDialog() {
     r.setError(null);
@@ -152,6 +157,24 @@ export function ReviewBar() {
               </div>
               <Button onClick={() => r.setChanging(true)}>Review the mixes</Button>
             </>
+          ) : r.mode === "waiting" ? (
+            <>
+              <div className="flex min-w-0 flex-col gap-0.5">
+                <h2 className="text-sm font-medium">{waitingHeading(r.newMixes.length)}</h2>
+                <p className="break-words text-xs text-subtle" data-testid="review-waiting">
+                  {waitingLine(r.newMixes, others.length, others.filter((t) => r.mine.has(t.id)).length)}
+                </p>
+              </div>
+              {onNewMix ? (
+                <Button variant="primary" onClick={openDialog}>
+                  Submit review
+                </Button>
+              ) : (
+                <ButtonLink href={`/review/${r.projectId}?track=${r.newMixes[0].trackId}`} variant="primary" className="max-w-1/2">
+                  <span className="truncate">Go to {r.newMixes[0].title}</span>
+                </ButtonLink>
+              )}
+            </>
           ) : r.mode === "sent" ? (
             <>
               <div className="flex min-w-0 flex-col gap-0.5">
@@ -182,7 +205,7 @@ export function ReviewBar() {
               </div>
               <span className="flex shrink-0 items-center gap-3">
                 {/* With a review sent, Cancel goes back to it and drops the draft (#774), even once something is picked. */}
-                {r.sentAt && (
+                {r.sentAt && (!r.waiting || r.changing) && (
                   <Button variant="link" onClick={r.discard}>
                     Cancel
                   </Button>

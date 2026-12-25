@@ -615,7 +615,7 @@ isOneToOne: false
                            },
 "project_review_status":
 { Args: { "p_project_id": string }; Returns: {
-              "also_approved": (string)[],"approved_by": string,"approved_recorder": string,"approved_version_number": number,"current_version_id": string,"current_version_number": number,"live_approvals": Json,"my_approval_id": string,"my_verdict": string,"my_verdict_at": string,"requested_by": (string)[],"requests": Json,"track_id": string,"withdrawn": Json
+              "also_approved": (string)[],"approved_by": string,"approved_recorder": string,"approved_version_number": number,"current_version_id": string,"current_version_number": number,"live_approvals": Json,"my_approval_id": string,"my_last_verdict": string,"my_last_verdict_at": string,"my_last_version_number": number,"my_verdict": string,"my_verdict_at": string,"requested_by": (string)[],"requests": Json,"track_id": string,"withdrawn": Json
             }[]
                            },
 "project_studio_name":

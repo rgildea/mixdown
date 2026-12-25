@@ -16,6 +16,7 @@ import { formatBytes } from "@/lib/upload-rules";
 import { clipNote, playbackLabel, PREVIEW_LABEL } from "@/lib/playback-label-rules";
 import { playbackMessage } from "@/lib/playback-problem-rules";
 import { formatDuration } from "@/lib/waveform-rules";
+import type { NewMix } from "@/lib/new-mix-rules";
 import { formatGainDb, masteringStats, unmeasuredNote, type Match } from "@/lib/loudness-rules";
 import { fileDetailsUnread, fileInfoRows } from "@/lib/file-info-rules";
 import { STATS_HELP_PATH, statsHelpHref } from "@/lib/stats-help";
@@ -211,6 +212,8 @@ type Props = {
   between?: React.ReactNode;
   /** The client's verdict on the open track (#624, mockup B2): under the transport, above the comment box. */
   verdict?: React.ReactNode;
+  /** The open track's new mix for a returning client (#927): the comments the studio answered lead the list. */
+  newMix?: NewMix;
   /** Studio only (#246): a single's Upload and ⋯ menu, at the end of the player's top row. */
   actions?: React.ReactNode;
   /** Studio only (#769): files dropped on the player, not on the comments beside it. */
@@ -274,6 +277,7 @@ export function VersionReview({
   previewUntilPaid = false,
   between,
   verdict,
+  newMix,
   actions,
   versionDrop,
   unmeasured,
@@ -1142,6 +1146,7 @@ export function VersionReview({
         onSelect={select}
         loopFor={loopFor}
         onDeleted={removeComment}
+        newMix={newMix}
       />
     </div>
   );
