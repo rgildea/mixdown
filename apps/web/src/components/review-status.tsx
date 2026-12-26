@@ -67,6 +67,19 @@ export function StageTag({ stage }: { stage: Stage }) {
   return <Tag tone={STAGE_TONE[stage]} data-testid="stage">{STAGE_LABEL[stage]}</Tag>;
 }
 
+/** The caution about a verdict with no play recorded (#956, unplayedLine): links to the track's block on the approval record. */
+export function UnplayedLine({ text, href }: { text: string; href: string }) {
+  return (
+    <Link
+      href={href}
+      data-testid="unplayed-line"
+      className="block w-fit max-w-full text-xs text-accent-text underline decoration-accent-line underline-offset-4 wrap-anywhere"
+    >
+      {text}
+    </Link>
+  );
+}
+
 /**
  * The quiet withdrawn-approval line (#235): "Approved by D.K. Nov 30 · withdrawn Dec 1", the latest withdrawn approval
  * of the track's current version, linking to the track's block on the approval record. The status tag is unchanged.

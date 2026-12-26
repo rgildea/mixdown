@@ -10,6 +10,7 @@ import {
   recordReviews,
   reviewDecided,
   shortHash,
+  unplayedNote,
   type RecordReview,
   type RecordRow,
   type RecordSummary,
@@ -32,6 +33,7 @@ export function ApprovalRecord({
   meta,
   printMeta,
   tracks,
+  studio = false,
 }: {
   back: { href: string; label: string };
   title: string;
@@ -40,6 +42,8 @@ export function ApprovalRecord({
   /** The printed header's line, with the studio's name: "The Lanterns · Northside Studio · 3 tracks · 2 of 3 approved" */
   printMeta: string;
   tracks: RecordTrack[];
+  /** The studio's own page: cautions about verdicts with no play recorded show (#956), on screen only: the print goes to clients. */
+  studio?: boolean;
 }) {
   const any = tracks.some((t) => t.rows.length > 0);
   const reviews = recordReviews(tracks.flatMap((t) => t.rows));
@@ -62,7 +66,7 @@ export function ApprovalRecord({
           <>
             <ReviewsBlock reviews={reviews} />
             {tracks.map((t) => (
-              <TrackBlock key={t.id} track={t} />
+              <TrackBlock key={t.id} track={t} studio={studio} />
             ))}
             <p className="text-sm text-subtle">
               Times are in your time zone (<LocalOffset />). &ldquo;guest&rdquo; marks a name the reviewer typed, which Mixdown
@@ -161,7 +165,7 @@ function ReviewsBlock({ reviews }: { reviews: RecordReview[] }) {
   );
 }
 
-function TrackBlock({ track: t }: { track: RecordTrack }) {
+function TrackBlock({ track: t, studio }: { track: RecordTrack; studio: boolean }) {
   return (
     <section
       id={`track-${t.id}`}
@@ -190,7 +194,7 @@ function TrackBlock({ track: t }: { track: RecordTrack }) {
           </div>
           <ol aria-label={`Reviews of ${t.title}`}>
             {t.rows.map((r) => (
-              <Entry key={r.action_id} r={r} />
+              <Entry key={r.action_id} r={r} unplayed={studio ? unplayedNote(r) : null} />
             ))}
           </ol>
         </>
@@ -199,7 +203,7 @@ function TrackBlock({ track: t }: { track: RecordTrack }) {
   );
 }
 
-function Entry({ r }: { r: RecordRow }) {
+function Entry({ r, unplayed }: { r: RecordRow; unplayed: string | null }) {
   const withdrawn = r.action === "approve" && r.withdrawn_at !== null;
   const recorded = recordedFor(r);
   const hash = shortHash(r.file_sha256);
@@ -231,6 +235,7 @@ function Entry({ r }: { r: RecordRow }) {
         ) : (
           <span className={r.action === "approve" ? "text-success" : "text-danger"}>{actionLabel(r.action)}</span>
         )}
+        {unplayed && <span className="block text-accent-text">{unplayed}</span>}
         {/* The review's note is in the Reviews block, once (#466 B). */}
         {recorded && <span className={cx("block", withdrawn ? "text-subtle" : "text-muted")}>{recorded}</span>}
       </span>

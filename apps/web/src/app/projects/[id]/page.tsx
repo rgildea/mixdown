@@ -29,11 +29,11 @@ import { siteUrl } from "@/lib/site-url";
 import { getReviewStatus } from "@/lib/reviews";
 import { getProjectPlays } from "@/lib/plays";
 import { playedDetail, playedLine } from "@/lib/play-rules";
-import { showsReviewNotes, startAt, trackStatus, withdrawnLine } from "@/lib/review-rules";
+import { showsReviewNotes, startAt, trackStatus, unplayedLine, withdrawnLine } from "@/lib/review-rules";
 import { ReviewNotes, type ReviewNote } from "./review-notes";
 import { StageLine } from "./stage-line";
 import { partlyApproved, projectStage } from "@/lib/stage-rules";
-import { DeliveredStatus, StatusCell, WithdrawnLine } from "@/components/review-status";
+import { DeliveredStatus, StatusCell, UnplayedLine, WithdrawnLine } from "@/components/review-status";
 import { deliveredOnly, newerThanDelivered, renderAsk } from "@/lib/delivery-rules";
 import { NewerThanDelivered } from "./delivery-notices";
 import { PreviewNotice, PreviewRefresh } from "./preview-notice";
@@ -228,7 +228,10 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
   // Who played a track's current version, on its line, and each version, in the picker (#454).
   const playedCurrent = (t: (typeof tracks)[number]) => {
     const cur = currentVersion(t.versions, t.current_version_id);
-    return plays && cur ? playedLine(plays.get(cur.id) ?? [], cur.duration_ms) : null;
+    if (!plays || !cur) return null;
+    // The caution under the line already says that nobody played it (#956).
+    if (!plays.has(cur.id) && unplayedLine(rowOf.get(t.id))) return null;
+    return playedLine(plays.get(cur.id) ?? [], cur.duration_ms);
   };
   const everyPlay = plays ? [...plays.values()].flat() : [];
   const openOf = new Map(Object.entries(counts.open));
@@ -241,6 +244,11 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
   const withdrawnOf = (t: (typeof tracks)[number]) => {
     const w = withdrawnLine(rowOf.get(t.id), t.current_version_id);
     return w ? <WithdrawnLine withdrawn={w} href={`${recordHref}#track-${t.id}`} /> : null;
+  };
+  // A verdict from a client with no play of the version recorded (#956): the same link.
+  const unplayedOf = (t: (typeof tracks)[number]) => {
+    const text = unplayedLine(rowOf.get(t.id));
+    return text ? <UnplayedLine text={text} href={`${recordHref}#track-${t.id}`} /> : null;
   };
   const playableCount = tracks.filter((t) => t.versions.length > 0).length;
   const statuses = tracks.map((t) => statusOf.get(t.id) ?? trackStatus(undefined));
@@ -405,6 +413,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
           approved: statusOf.get(t.id)?.kind === "approved",
           notice: trackNotice(t),
           requests,
+          unplayed: unplayedOf(t),
           withdrawn: withdrawnOf(t),
           actions: actionsFor(t),
         };
@@ -479,6 +488,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
                   {/* A single with no heading row (#466): the link ends the project's meta line (#471). */}
                   {singleTitled && commentsLink && <CommentsLink separator />}
                 </p>
+                {singleTitled && track && unplayedOf(track)}
                 {singleTitled && track && withdrawnOf(track)}
                 {extrasLine && <ExtraFilesLine text={extrasLine} />}
               </div>
@@ -569,6 +579,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
                         {singleStatus}
                       </span>
                     )}
+                    {unplayedOf(track)}
                     {withdrawnOf(track)}
                     {commentsLink && <CommentsLink className="text-sm text-subtle" />}
                   </span>

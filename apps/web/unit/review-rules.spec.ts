@@ -34,6 +34,8 @@ import {
   recordTracks,
   recordedFor,
   shortHash,
+  unplayedLine,
+  unplayedNote,
   withdrawnLine,
   type RecordRow,
   recordReviews,
@@ -329,7 +331,32 @@ const rec = (r: Partial<RecordRow>): RecordRow => ({
   withdrawn_at: null,
   withdrawn_by: null,
   submission_id: null,
+  unplayed: false,
   ...r,
+});
+
+test("unplayedLine: only the verdict the status shows, naming who had no play (#956)", () => {
+  const by = (name: string, unplayed?: boolean) => ({ id: name, name, unplayed });
+  const approved = (...live_approvals: ReturnType<typeof by>[]) => row({ approved_by: live_approvals[0].name, live_approvals });
+  expect(unplayedLine(undefined)).toBeNull();
+  expect(unplayedLine(row({}))).toBeNull();
+  expect(unplayedLine(approved(by("J.M.", false)))).toBeNull();
+  expect(unplayedLine(approved(by("J.M.")))).toBeNull(); // a client's rows don't say
+  expect(unplayedLine(approved(by("J.M.", true)))).toBe("Approved, but no play of v2 is recorded. Check with J.M.");
+  expect(unplayedLine(approved(by("K.", false), by("Ana", true)))).toBe("Approved, but no play of v2 is recorded. Check with Ana.");
+  expect(unplayedLine(approved(by("Ana", true), by("J.M.", true), by("Ana", true)))).toBe(
+    "Approved, but no play of v2 is recorded. Check with Ana and J.M.",
+  );
+  const asked = { requested_by: ["Ana"], requests: [by("Ana", true)] };
+  expect(unplayedLine(row(asked))).toBe("Asked for changes, but no play of v2 is recorded. Check with Ana.");
+  // Approved wins: a request beside a played approval isn't the status.
+  expect(unplayedLine({ ...approved(by("J.M.", false)), ...asked })).toBeNull();
+});
+
+test("unplayedNote: under a verdict on the record, gone once withdrawn (#956)", () => {
+  expect(unplayedNote(rec({}))).toBeNull();
+  expect(unplayedNote(rec({ unplayed: true }))).toBe("No play of v2 was recorded before this. Check with J.M.");
+  expect(unplayedNote(rec({ unplayed: true, withdrawn_at: "2026-12-26T00:00:00Z", withdrawn_by: "J.M." }))).toBeNull();
 });
 
 test("groupRecord: per track in the given tracks, oldest first; unknown tracks dropped", () => {
