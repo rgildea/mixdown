@@ -39,14 +39,14 @@ test("a verdict without a play cautions the studio, on the project and on its ap
   await expect(caution(row(page, titles[0]))).toHaveText("Approved, but no play of v1 is recorded. Check with J.M.");
   await expect(row(page, titles[0])).not.toContainText("Not played"); // said once
   await expect(caution(row(page, titles[1]))).toHaveText("Asked for changes, but no play of v1 is recorded. Check with J.M.");
-  await expect(row(page, titles[2])).toContainText("Partly played by a guest");
+  await expect(row(page, titles[2])).toContainText("Partly played by J.M.");
   await expect(caution(page)).toHaveCount(2);
 
   // Heard afterwards: the caution is about the verdict, so it stays.
   adminSql(`insert into public.version_plays (version_id, user_id, heard_ms)
     select current_version_id, '${await sessionUserId(ctx)}', 1000 from public.tracks where id = '${tracks[0]}'`);
   await page.reload();
-  await expect(row(page, titles[0])).toContainText("Partly played by a guest");
+  await expect(row(page, titles[0])).toContainText("Partly played by J.M.");
   await caution(row(page, titles[0])).click();
   await expect(page).toHaveURL(new RegExp(`/projects/${projectId}/record#track-${tracks[0]}$`));
   const note = "No play of v1 was recorded before this. Check with J.M.";
