@@ -1,7 +1,8 @@
 # 0014. Notification email: an outbox in Postgres, sent over SMTP by the Next.js server
 
 - Status: Accepted (version emails amendment, points 9 to 11, accepted 2026-12-02); files-ready email amendment,
-  point 12, accepted 2026-12-07; "client says they've paid" amendment, point 13, accepted 2026-12-23
+  point 12, accepted 2026-12-07; "client says they've paid" amendment, point 13, accepted 2026-12-23; withdrawn
+  approval amendment, point 14, proposed 2026-12-26
 - Date: 2026-11-23
 - Decided by: Ryan, 2026-11-23 (in the project chat; drafted by AI for #120)
 
@@ -331,7 +332,7 @@ flowchart TD
     | A client comments (#116) | Every member | No |
     | A client submits a review, or a member records one (#171, #178) | Every member except the recorder | No |
     | A review approves the last track (#171) | Every member | No |
-    | An approval is withdrawn (#349, later) | To be decided in #349 | No |
+    | An approval is withdrawn (#349) | Every member except one who withdrew it for the client, 10 minutes after | No |
     | A member uploads a version (#286, #262) | Every member except the uploader | Yes, on a live link |
     | A member releases files, or releases again (#456) | No | Yes, on a live link, 10 minutes after |
     | A member marks a delivery paid (#94, #456) | No | Yes, unless the release email had not gone yet |
@@ -462,7 +463,51 @@ guarantee: no new anonymous path, no new personal data, no download link in an e
       the delivery is paid or withdrawn. E2E against Mailpit: the client presses I've paid, the engineer gets one email,
       and its link opens the Delivery page.
 
+### Withdrawn approval email (#349, ADR 0020)
+**What it buys, what it costs.** Today a withdrawn approval changes the project page and tells nobody, so an engineer
+who got "All tracks approved" may deliver or invoice on an approval that no longer stands. It costs one outbox kind, two
+columns, a template and a rewrite of one trigger. **Recurring cost: $0.** No new personal data.
+
+14. **A withdrawn approval emails the studio (#349).**
+    - **Who.** One **`approval_withdrawn`** row per member of the project's studio, naming the withdrawal
+      (`withdraw_action_id`, FK to `review_actions`, `on delete cascade`). A member who withdraws one for the client
+      (#178) gets none, as with a recorded review (point 8), so a one-person studio hears only about its clients'
+      own withdrawals. Clients get nothing.
+    - **One email per recipient and project, 10 minutes after the first withdrawal,** as comments do (point 3): the
+      window opens at the first one, everything withdrawn before it closes goes in the same email, and two of these
+      emails about one project are at least 10 minutes apart. The same caps (20 a day per member, 50 in total).
+    - **Changed their mind: nothing is sent.** Claim drops a withdrawal when the same client has a live approval on the
+      same version again. "The same client" is the rule a review already uses to skip an approval it holds: the same
+      person on the link, or for a recorded approval the same name. If other withdrawals are left, the email lists
+      only those. Someone else's approval doesn't drop it.
+    - **"No longer fully approved."** The email says so when the withdrawal ended a state "All tracks approved" was
+      emailed for. The trigger notes that on the row (`ended_all_approved`): the withdrawal removed the project's
+      `project_approval_mail` entry, and that entry was for the versions current now (if a newer mix had already ended
+      it, the withdrawal didn't). Later withdrawals in the same window carry it too, so dropping the first one doesn't
+      lose the line. Claim leaves the line out if every track is approved again by the time it sends.
+    - **The trigger moves to commit and takes the lock.** `review_actions_forget_approval` becomes a **deferred
+      constraint trigger**, renamed `review_actions_enqueue_withdrawal`, that takes the same per-project advisory lock
+      as point 8 before it reads or deletes anything, then adds the rows. Today it runs at insert without the lock, so
+      a withdrawal committing beside the review that approves the last track can leave the entry behind, and the next
+      "All tracks approved" is never sent. With the lock, whichever commits second sees the other. If the review is
+      first, the studio gets "All tracks approved", then this email.
+    - **After a withdrawal and a new approval** the studio can get "All tracks approved" a second time, even when the
+      withdrawal's own email was dropped. That is point 8's rule today (it goes again after a change), kept.
+    - **Content.** The project; for each withdrawal the client's name, the track, the version, and which member
+      withdrew it if one did; and one button, to the project page, which needs sign-in. No time of day, as point 9
+      (the reader's time zone isn't known; the approval record has it). Names and titles are escaped (point 4).
+      An archived project still emails, as a client's comment does.
+    - **Tests.** pgTAP: a guest's withdrawal adds one row per member, a member's adds none for them; two within 10
+      minutes make one email, and none goes before the window closes; approving the same version again drops that
+      withdrawal and keeps the others, and another client's approval doesn't drop it; the "no longer fully approved"
+      flag is set only when the emailed state was for the current versions; the caps hold. With dblink, as the
+      claim-lock test: a withdrawal committing beside the final approval leaves no `project_approval_mail` entry, and
+      approving again sends "All tracks approved". Each fails when its check is loosened. E2E against Mailpit: a
+      guest withdraws, and the engineer gets one email.
+
 ## Alternatives considered
+- **Send a withdrawal at once** (next drain, about a minute), as a review: faster, but a client who withdraws several
+  tracks sends several emails, and one who pressed it by mistake can't take it back. The studio waits 10 minutes.
 - **Send directly in the Route Handler's `after()`** without an outbox: simplest, but the anonymous client's session
   can't read members' emails, so it would need the service-role key; a lost send is lost for good; and it can't
   batch a session.
@@ -566,3 +611,4 @@ guarantee: no new anonymous path, no new personal data, no download link in an e
 | 2026-12-11 | Points 10 and 12: a client whose grant is locked by a new or changed link password (ADR 0028 point 10) gets no new-version or files emails: the queues and `email_claim_batch` check the grant with `grant_is_live`, so rows queued or due while they're locked are dropped, and later ones reach them once they type it. Their address is kept. | ADR 0028 point 6; #428. |
 | 2026-12-23 | Proposed: point 13, one `payment_claimed` email per member when a client says they've paid, sent at once, dropped if the delivery is no longer waiting for an answer. | #728 (ADR 0025 amendment). |
 | 2026-12-23 | Point 13 Accepted. | Ryan, on the #728 decision card. PR #943 |
+| 2026-12-26 | Proposed: point 14, one `approval_withdrawn` email per member and project 10 minutes after an approval is withdrawn, none if the client approves the same version again first; the withdraw trigger moves to commit and takes point 8's per-project lock. | #349: the studio isn't told, and a withdrawal beside the final approval could suppress the next "All tracks approved". |
