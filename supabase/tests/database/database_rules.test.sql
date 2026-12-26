@@ -138,6 +138,8 @@ insert into documented_functions values
   ('public.share_link_project(link_token text)'),
   ('public.accept_terms(p_version text)'),
   ('public.record_link_open(p_project_id uuid)'),
+  ('public.record_version_play(p_version_id uuid, p_heard_ms integer)'),
+  ('public.project_plays(p_project_id uuid)'),
   ('public.submit_review(p_project_id uuid, p_verdicts jsonb, p_note text, p_display_name text)'),
   ('public.take_removed_delivery_files(p_project_id uuid)'),
   ('public.unsubscribe_version_email(p_token uuid)'),

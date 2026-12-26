@@ -19,6 +19,7 @@ import { ReviewProvider, type ReviewTrack } from "./review-context";
 import { ReviewVerdict } from "./review-verdict";
 import { ReviewBar } from "./review-bar";
 import { RecordOpen } from "./record-open";
+import { RecordPlays } from "./record-plays";
 import { getReviewStatus } from "@/lib/reviews";
 import { newMixes } from "@/lib/new-mix-rules";
 import { CommentCountProvider, CommentsLink } from "@/components/comments-link";
@@ -214,6 +215,8 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
               : null
           }
         >
+        {/* What they played, for the studio (#454): a member's own plays aren't recorded. */}
+        {!membership.data && <RecordPlays />}
         <CommentCountProvider initial={version ? threadCount(comments[version.id] ?? []) : 0} versionId={version?.id ?? null} replies={newMix?.replies}>
           <div className="flex flex-col gap-1">
             {/* Who sent it (#80, mockup A): one quiet line once the studio has a name; none until then. */}
@@ -333,7 +336,7 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
           )}
         </CommentCountProvider>
         </ProjectPlayer>
-        <BetaFooter note="The studio can see when this link was opened." />
+        <BetaFooter note="The studio can see when this link was opened and what was played." />
         <ReviewBar />
         </ReviewProvider>
       </main>

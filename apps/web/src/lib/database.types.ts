@@ -415,6 +415,26 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"version_plays": {
+                  Row: {
+                    "first_played_at": string,"heard_ms": number,"last_played_at": string,"user_id": string,"version_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "first_played_at"?: string,"heard_ms": number,"last_played_at"?: string,"user_id": string,"version_id": string
+                  }
+                  Update: {
+                    "first_played_at"?: string,"heard_ms"?: number,"last_played_at"?: string,"user_id"?: string,"version_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "version_plays_version_id_fkey"
+      columns: ["version_id"]
+isOneToOne: false
+      referencedRelation: "versions"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"versions": {
                   Row: {
                     "bit_rate_kbps": number | null,"channels": number | null,"created_at": string,"created_by": string,"delivers_for_version_id": string | null,"dr": number | null,"duration_ms": number | null,"id": string,"integrated_lufs": number | null,"loudness": (number)[] | null,"loudness_range_lu": number | null,"mime_type": string,"name": string,"object_key": string,"original_filename": string,"pcm_md5": string | null,"peaks": (number)[] | null,"playback_clipped_samples": number | null,"playback_kind": string | null,"playback_object_key": string | null,"playback_sha256": string | null,"playback_size_bytes": number | null,"position": number,"preview_object_key": string | null,"preview_sha256": string | null,"preview_size_bytes": number | null,"sample_peak_dbfs": number | null,"sample_rate": number | null,"sha256": string | null,"short_term_max_lufs": number | null,"size_bytes": number,"source_bits": number | null,"source_sample_format": string | null,"track_id": string,"true_peak_dbtp": number | null,"version_number": number
@@ -608,6 +628,11 @@ isOneToOne: false
               "action": string,"action_id": string,"created_at": string,"display_name": string,"file_sha256": string,"note": string,"recorder": string,"submission_id": string,"track_id": string,"version_number": number,"withdrawn_at": string,"withdrawn_by": string
             }[]
                            },
+"project_plays":
+{ Args: { "p_project_id": string }; Returns: {
+              "plays": Json,"version_id": string
+            }[]
+                           },
 "project_progress":
 { Args: { "p_archived": boolean,"p_workspace_id": string }; Returns: {
               "approved": number,"changes": number,"project_id": string,"reviewable": number,"updated_at": string
@@ -626,6 +651,9 @@ isOneToOne: false
                            },
 "record_review_for_client":
 { Args: { "p_arrived_via": string,"p_client_name": string,"p_note": string,"p_project_id": string,"p_verdicts": Json }; Returns: string
+                           },
+"record_version_play":
+{ Args: { "p_heard_ms": number,"p_version_id": string }; Returns: undefined
                            },
 "redeem_share_link":
 { Args: { "link_password"?: string,"link_token": string }; Returns: Json

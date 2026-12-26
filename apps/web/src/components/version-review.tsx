@@ -60,6 +60,8 @@ export type Version = {
   original_filename?: string;
   /** The studio only (#103): this version is the delivery render of that one, tagged "Delivery render" in the picker. */
   delivers_for_version_id?: string | null;
+  /** The studio only (#454): who played it, for the picker. */
+  played?: string;
   size_bytes: number;
   duration_ms: number | null;
   peaks: number[] | null;
