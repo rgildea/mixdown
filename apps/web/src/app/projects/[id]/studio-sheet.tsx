@@ -51,6 +51,8 @@ export type StudioSheetTrack = {
   approved: boolean;
   /** Open change requests on the current version (#93): who asked; the open comments say what (#292). */
   requests: readonly { name: string; recorder?: string | null }[];
+  /** The caution about a verdict with no play recorded (#956): a line under the version and length line. */
+  unplayed?: ReactNode;
   /** The latest withdrawn approval of the current version (#235): a line under the version and length line (#621). */
   withdrawn?: ReactNode;
   /** A delivery line under the row (#103): "Deliver v3 instead of v2?" or "v3 is newer than delivered v2". */
@@ -401,6 +403,7 @@ function TrackRow({
                       )}
                       {t.played && ` · ${t.played}`}
                     </p>
+                    {t.unplayed}
                     {t.withdrawn}
                 </>
               )

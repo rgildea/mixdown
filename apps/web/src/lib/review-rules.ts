@@ -182,10 +182,13 @@ export type ReviewStatusRow = {
   /** Who recorded the counting approval for the client (#178): a member's name for the studio, "the studio" for guests. */
   approved_recorder?: string | null;
   /** Open change requests on the current version, oldest first; `recorder` as above. No note since #292: comments say why. */
-  requests?: { name: string; recorder?: string | null }[] | null;
+  requests?: { name: string; recorder?: string | null; unplayed?: boolean }[] | null;
   my_approval_id: string | null;
-  /** Members only (#178): the current version's live approvals, to withdraw one at the client's request. */
-  live_approvals?: { id: string; name: string }[] | null;
+  /**
+   * Members only (#178): the current version's live approvals, to withdraw one at the client's request. `unplayed` (#956,
+   * also on `requests`): the client had no play of this version recorded when they sent it.
+   */
+  live_approvals?: { id: string; name: string; unplayed?: boolean }[] | null;
   /** The latest withdrawn approval of the current version (#235): who approved, and when it was given and withdrawn. */
   withdrawn?: Withdrawn | null;
   /** The caller's own latest verdict on the current version, and when (#583): the folded review line after release. */
@@ -326,12 +329,35 @@ export type RecordRow = {
   withdrawn_by: string | null;
   /** The review it came in (#466): one review's rows share it. Null only for an action from before reviews had ids. */
   submission_id: string | null;
+  /** The client had no play of this version recorded when they sent it (#956). Always false for a guest. */
+  unplayed: boolean;
 };
 
 /** The withdrawn line for a track (#235): only while the status row's current version is the one shown. */
 export function withdrawnLine(row: ReviewStatusRow | undefined, currentVersionId: string | null): Withdrawn | null {
   if (!row?.withdrawn || !currentVersionId || row.current_version_id !== currentVersionId) return null;
   return row.withdrawn;
+}
+
+const checkWith = (names: readonly string[]) => endSentence(`Check with ${nameList(unique(names))}`);
+
+/**
+ * The studio's caution under a track (#956): the verdict its status shows came from a client with no play of that version
+ * recorded, or null. They may have listened on another device (ADR 0033, point 10), so it says to check, never that they
+ * didn't listen.
+ */
+export function unplayedLine(row: ReviewStatusRow | undefined): string | null {
+  const { kind } = trackStatus(row);
+  if (!row || (kind !== "approved" && kind !== "changes")) return null;
+  const names = ((kind === "approved" ? row.live_approvals : row.requests) ?? []).filter((v) => v.unplayed).map((v) => v.name);
+  if (names.length === 0) return null;
+  const verdict = kind === "approved" ? "Approved" : "Asked for changes";
+  return `${verdict}, but no play of v${row.current_version_number} is recorded. ${checkWith(names)}`;
+}
+
+/** The same under a verdict on the studio's approval record (#956). None once the approval is withdrawn. */
+export function unplayedNote(r: RecordRow): string | null {
+  return r.unplayed && !r.withdrawn_at ? `No play of v${r.version_number} was recorded before this. ${checkWith([r.display_name])}` : null;
 }
 
 /** Each track's rows, oldest first, keyed by track id. Rows for tracks not listed are dropped. */

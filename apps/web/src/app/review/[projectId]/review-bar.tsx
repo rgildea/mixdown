@@ -94,6 +94,7 @@ export function ReviewBar() {
     r.setError(null);
     r.startTransition(async () => {
       try {
+        await r.savePlays();
         const body = await submitReview(r.projectId, {
           verdicts: chosen.map((t) => ({ trackId: t.id, versionId: r.draft.picks[t.id].versionId, verdict: r.picks[t.id] })),
           note: r.draft.note,

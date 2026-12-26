@@ -166,6 +166,13 @@ function useReviewState(p: Props) {
   };
   const commentOnCurrent = () => (commentRef.current ?? focusComposer)();
 
+  // Set by RecordPlays (#956): saves what was just heard. A review is sent after it, so its verdicts count it.
+  const savePlaysRef = useRef<() => Promise<void>>(async () => {});
+  const setSavePlays = (fn: () => Promise<void>) => {
+    savePlaysRef.current = fn;
+  };
+  const savePlays = () => savePlaysRef.current();
+
   // Leaving the project with an unsent review: the browser's own prompt. Moving between tracks is a client-side
   // navigation, which never fires this, and the draft survives it anyway.
   useEffect(() => {
@@ -237,6 +244,8 @@ function useReviewState(p: Props) {
     folded,
     commentOnCurrent,
     setCommentOnCurrent,
+    savePlays,
+    setSavePlays,
     discard,
   };
 }
