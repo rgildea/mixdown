@@ -27,11 +27,13 @@ import { isClosed } from "@/lib/link-rules";
 import { isClientAccess } from "@/lib/access-rules";
 import { siteUrl } from "@/lib/site-url";
 import { getReviewStatus } from "@/lib/reviews";
-import { showsReviewNotes, startAt, trackStatus, withdrawnLine } from "@/lib/review-rules";
+import { getProjectPlays } from "@/lib/plays";
+import { playedDetail, playedLine } from "@/lib/play-rules";
+import { showsReviewNotes, startAt, trackStatus, unplayedLine, withdrawnLine } from "@/lib/review-rules";
 import { ReviewNotes, type ReviewNote } from "./review-notes";
 import { StageLine } from "./stage-line";
 import { partlyApproved, projectStage } from "@/lib/stage-rules";
-import { DeliveredStatus, StatusCell, WithdrawnLine } from "@/components/review-status";
+import { DeliveredStatus, StatusCell, UnplayedLine, WithdrawnLine } from "@/components/review-status";
 import { deliveredOnly, newerThanDelivered, renderAsk } from "@/lib/delivery-rules";
 import { NewerThanDelivered } from "./delivery-notices";
 import { PreviewNotice, PreviewRefresh } from "./preview-notice";
@@ -133,7 +135,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
   // And the comments on each track's current version (#292): open ones are the studio's fix list; the viewer's own are
   // what a recorded Request changes can point to.
   const currentIds = tracks.flatMap((t) => (t.current_version_id ? [t.current_version_id] : []));
-  const [statusRows, submitted, counts, delivered, extraFiles] = await Promise.all([
+  const [statusRows, submitted, counts, delivered, extraFiles, plays] = await Promise.all([
     getReviewStatus(project.id),
     supabase
       .from("review_submissions")
@@ -159,6 +161,8 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
       .is("removed_at", null)
       .order("created_at")
       .order("file_name"),
+    // What clients played (#454): nothing to say before the project is first shared.
+    project.first_shared_at ? getProjectPlays(project.id) : null,
   ]);
   if (extraFiles.error) throw extraFiles.error;
   if (submitted.error) throw submitted.error;
@@ -221,6 +225,15 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
       </div>
     ) : (p ?? d);
   };
+  // Who played a track's current version, on its line, and each version, in the picker (#454).
+  const playedCurrent = (t: (typeof tracks)[number]) => {
+    const cur = currentVersion(t.versions, t.current_version_id);
+    if (!plays || !cur) return null;
+    // The caution under the line already says that nobody played it (#956).
+    if (!plays.has(cur.id) && unplayedLine(rowOf.get(t.id))) return null;
+    return playedLine(plays.get(cur.id) ?? [], cur.duration_ms);
+  };
+  const everyPlay = plays ? [...plays.values()].flat() : [];
   const openOf = new Map(Object.entries(counts.open));
   const statusOf = new Map(statusRows.map((r) => [r.track_id, trackStatus(r)]));
   const requestsOf = new Map(statusRows.map((r) => [r.track_id, r.requests ?? []]));
@@ -231,6 +244,11 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
   const withdrawnOf = (t: (typeof tracks)[number]) => {
     const w = withdrawnLine(rowOf.get(t.id), t.current_version_id);
     return w ? <WithdrawnLine withdrawn={w} href={`${recordHref}#track-${t.id}`} /> : null;
+  };
+  // A verdict from a client with no play of the version recorded (#956): the same link.
+  const unplayedOf = (t: (typeof tracks)[number]) => {
+    const text = unplayedLine(rowOf.get(t.id));
+    return text ? <UnplayedLine text={text} href={`${recordHref}#track-${t.id}`} /> : null;
   };
   const playableCount = tracks.filter((t) => t.versions.length > 0).length;
   const statuses = tracks.map((t) => statusOf.get(t.id) ?? trackStatus(undefined));
@@ -390,10 +408,12 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
           currentVersionNumber: cur?.version_number ?? null,
           openComments: openOf.get(t.id) ?? 0,
           resolvedComments: counts.resolved[t.id] ?? 0,
+          played: playedCurrent(t),
           status: statusCell(t),
           approved: statusOf.get(t.id)?.kind === "approved",
           notice: trackNotice(t),
           requests,
+          unplayed: unplayedOf(t),
           withdrawn: withdrawnOf(t),
           actions: actionsFor(t),
         };
@@ -451,7 +471,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
                 />
                 {/* What the project is, in one quiet line: nothing the stage line or the review card says (#229). */}
                 <p className="text-sm text-subtle">
-                  <span>{[project.artist, trackCount(tracks.length)].filter(Boolean).join(" · ")}</span>
+                  <span>{[project.artist, trackCount(tracks.length), !album && track && playedCurrent(track)].filter(Boolean).join(" · ")}</span>
                   {partly && <span className="text-foreground"> · {partly}</span>}
                   {clientName && (
                     <span>
@@ -468,6 +488,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
                   {/* A single with no heading row (#466): the link ends the project's meta line (#471). */}
                   {singleTitled && commentsLink && <CommentsLink separator />}
                 </p>
+                {singleTitled && track && unplayedOf(track)}
                 {singleTitled && track && withdrawnOf(track)}
                 {extrasLine && <ExtraFilesLine text={extrasLine} />}
               </div>
@@ -558,6 +579,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
                         {singleStatus}
                       </span>
                     )}
+                    {unplayedOf(track)}
                     {withdrawnOf(track)}
                     {commentsLink && <CommentsLink className="text-sm text-subtle" />}
                   </span>
@@ -592,7 +614,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
                 // Another track starts a fresh player and composer.
                 key={track.id}
                 trackId={track.id}
-                versions={track.versions}
+                versions={track.versions.map((x) => ({ ...x, ...(plays && { played: playedDetail(plays.get(x.id) ?? [], x.duration_ms, everyPlay) }) }))}
                 initialVersionId={version.id}
                 currentVersionId={current?.id ?? version.id}
                 canSetCurrent={true}

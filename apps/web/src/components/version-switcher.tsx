@@ -15,13 +15,15 @@ export type VersionOption = {
   original_filename?: string;
   /** The studio only (#103): a delivery render, tagged "Delivery render" where it isn't current. */
   delivers_for_version_id?: string | null;
+  /** The studio only (#454): who played it, "Partly played by J.M., not by a guest". Left out until the project is shared. */
+  played?: string;
 };
 
 /**
  * The design system's VersionSwitcher, a dropdown (#142, variant B): a trigger showing the selected version
  * (`v3 Vocal up 1 dB`, the number in mono `accent-text`, then the version's name, #131) that opens a custom listbox of
  * every version in the saved order (#248), each with its number, name and upload date (and time, when another version
- * shares the day, #700); the studio also sees the file name, small in mono, where it differs from the name (#700). The selected one carries a check; the keyboard
+ * shares the day, #700); the studio also sees the file name, small in mono, where it differs from the name (#700), and who played it (#454). The selected one carries a check; the keyboard
  * highlight is the `accent-surface` tint. Keyboard: ↓/↑ (or Enter/Space, as a button) open it, ↑↓/Home/End move,
  * Enter/Space pick, Esc closes; focus goes back to the trigger. Many versions scroll inside the menu. The track's
  * current version (#90) carries a "Current" tag, in the trigger and in the list. The studio gets "Manage versions…"
@@ -179,13 +181,14 @@ export function VersionSwitcher({
                     v.name,
                     file,
                     when,
+                    v.played,
                   ]
                     .filter(Boolean)
                     .join(", ")}
                   onPointerEnter={() => setActive(v.id)}
                   onClick={() => pick(v.id)}
                   className={cx(
-                    "flex cursor-pointer items-start gap-2 rounded-control px-2.5 py-[7px] text-sm",
+                    "flex cursor-pointer flex-wrap items-start gap-x-2 rounded-control px-2.5 py-[7px] text-sm",
                     v.id === active && "bg-accent-surface ring-1 ring-accent-line ring-inset",
                   )}
                 >
@@ -203,6 +206,8 @@ export function VersionSwitcher({
                     {v.id === currentId ? <CurrentTag /> : v.delivers_for_version_id && <RenderTag />}
                     <time dateTime={v.created_at}>{when}</time>
                   </span>
+                  {/* Under the name (its 1rem check and 0.5rem gap in), across the whole row. */}
+                  {v.played && <span className="basis-full pl-6 text-xs text-subtle">{v.played}</span>}
                 </li>
               );
             })}

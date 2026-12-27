@@ -41,6 +41,7 @@ export default async function StudioRecordPage({ params }: PageProps<"/projects/
   return (
     <main className="flex w-full max-w-shell flex-col gap-6">
       <ApprovalRecord
+        studio
         back={{ href: `/projects/${project.id}`, label: project.title }}
         title={project.title}
         meta={[project.title, project.artist, ...counts].filter(Boolean).join(" · ")}

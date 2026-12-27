@@ -12,16 +12,19 @@ import { cx } from "@/components/ui";
  * (VersionReview) reports it as the listener switches versions or a comment is posted; until then the server's count for
  * the version the page opened on.
  */
-const CountContext = createContext<{ count: number; setCount: (n: number) => void } | null>(null);
+const CountContext = createContext<{ count: number; replies: number; setCount: (n: number) => void } | null>(null);
 
 export function CommentCountProvider({
   initial,
   versionId,
+  replies = 0,
   children,
 }: {
   initial: number;
   /** The version the page opened on: another one (a new track or `?v=`) takes the server's count again. */
   versionId: string | null;
+  /** The studio's replies to a returning client's earlier comments (#927), which the card shows above this version's. */
+  replies?: number;
   children: React.ReactNode;
 }) {
   const [count, setCount] = useState(initial);
@@ -32,7 +35,7 @@ export function CommentCountProvider({
     setOpened(versionId);
     setCount(initial);
   }
-  return <CountContext value={{ count, setCount }}>{children}</CountContext>;
+  return <CountContext value={{ count, replies, setCount }}>{children}</CountContext>;
 }
 
 /** The player's This version count, for the link. Does nothing outside a CommentCountProvider. */
@@ -46,21 +49,22 @@ export function useReportCommentCount(count: number) {
 }
 
 /**
- * "N comments ↓", or "No comments yet" (not a link) when the version has none. `separator` puts a " · " before it, hidden
+ * "N comments ↓", or "No comments yet" (not a link) when the version has none; with none but a reply to the client's
+ * comment on an earlier version, "1 reply ↓" (#927). `separator` puts a " · " before it, hidden
  * with it in two panes.
  */
 export function CommentsLink({ separator = false, className }: { separator?: boolean; className?: string }) {
   const ctx = useContext(CountContext);
   if (!ctx) return null;
-  const { count } = ctx;
+  const { count, replies } = ctx;
   return (
     <span className={cx("xl:hidden", className)} data-testid="comments-link">
       {separator && " · "}
-      {count === 0 ? (
+      {count === 0 && replies === 0 ? (
         "No comments yet"
       ) : (
         <a href="#comments" className="whitespace-nowrap text-accent-text underline decoration-accent-line underline-offset-4 hover:decoration-accent-text">
-          {count === 1 ? "1 comment" : `${count} comments`}
+          {count > 0 ? (count === 1 ? "1 comment" : `${count} comments`) : replies === 1 ? "1 reply" : `${replies} replies`}
           <span aria-hidden="true"> ↓</span>
         </a>
       )}

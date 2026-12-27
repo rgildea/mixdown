@@ -34,6 +34,8 @@ import {
   recordTracks,
   recordedFor,
   shortHash,
+  unplayedLine,
+  unplayedNote,
   withdrawnLine,
   type RecordRow,
   recordReviews,
@@ -203,6 +205,9 @@ const row = (r: Partial<ReviewStatusRow>): ReviewStatusRow => ({
   also_approved: [],
   requested_by: [],
   my_approval_id: null,
+  my_last_verdict: null,
+  my_last_version_number: null,
+  my_last_verdict_at: null,
   ...r,
 });
 
@@ -326,7 +331,32 @@ const rec = (r: Partial<RecordRow>): RecordRow => ({
   withdrawn_at: null,
   withdrawn_by: null,
   submission_id: null,
+  unplayed: false,
   ...r,
+});
+
+test("unplayedLine: only the verdict the status shows, naming who had no play (#956)", () => {
+  const by = (name: string, unplayed?: boolean) => ({ id: name, name, unplayed });
+  const approved = (...live_approvals: ReturnType<typeof by>[]) => row({ approved_by: live_approvals[0].name, live_approvals });
+  expect(unplayedLine(undefined)).toBeNull();
+  expect(unplayedLine(row({}))).toBeNull();
+  expect(unplayedLine(approved(by("J.M.", false)))).toBeNull();
+  expect(unplayedLine(approved(by("J.M.")))).toBeNull(); // a client's rows don't say
+  expect(unplayedLine(approved(by("J.M.", true)))).toBe("Approved, but no play of v2 is recorded. Check with J.M.");
+  expect(unplayedLine(approved(by("K.", false), by("Ana", true)))).toBe("Approved, but no play of v2 is recorded. Check with Ana.");
+  expect(unplayedLine(approved(by("Ana", true), by("J.M.", true), by("Ana", true)))).toBe(
+    "Approved, but no play of v2 is recorded. Check with Ana and J.M.",
+  );
+  const asked = { requested_by: ["Ana"], requests: [by("Ana", true)] };
+  expect(unplayedLine(row(asked))).toBe("Asked for changes, but no play of v2 is recorded. Check with Ana.");
+  // Approved wins: a request beside a played approval isn't the status.
+  expect(unplayedLine({ ...approved(by("J.M.", false)), ...asked })).toBeNull();
+});
+
+test("unplayedNote: under a verdict on the record, gone once withdrawn (#956)", () => {
+  expect(unplayedNote(rec({}))).toBeNull();
+  expect(unplayedNote(rec({ unplayed: true }))).toBe("No play of v2 was recorded before this. Check with J.M.");
+  expect(unplayedNote(rec({ unplayed: true, withdrawn_at: "2026-12-26T00:00:00Z", withdrawn_by: "J.M." }))).toBeNull();
 });
 
 test("groupRecord: per track in the given tracks, oldest first; unknown tracks dropped", () => {
@@ -468,7 +498,7 @@ test("showsReviewNotes: only once a review has a note (#584)", () => {
 });
 
 test("reviewMode: status for whoever can't review, sent once a review is on record, reviewing while changing it (#624)", () => {
-  const base = { canReview: true, commentsOff: false, sentAt: null, dirty: false, changing: false };
+  const base = { canReview: true, commentsOff: false, sentAt: null, dirty: false, changing: false, waiting: false };
   expect(reviewMode(base)).toBe("reviewing");
   expect(reviewMode({ ...base, canReview: false, sentAt: "2026-12-10T03:44:00Z" })).toBe("status");
   expect(reviewMode({ ...base, commentsOff: true })).toBe("status");
@@ -477,4 +507,10 @@ test("reviewMode: status for whoever can't review, sent once a review is on reco
   // A pick on a new mix, or Change, opens the review again; nothing on record yet stays reviewing.
   expect(reviewMode({ ...sent, dirty: true })).toBe("reviewing");
   expect(reviewMode({ ...sent, changing: true })).toBe("reviewing");
+  // Back to a new mix (#927): it waits, with or without another verdict on record, until they pick something.
+  expect(reviewMode({ ...sent, waiting: true })).toBe("waiting");
+  expect(reviewMode({ ...base, waiting: true })).toBe("waiting");
+  expect(reviewMode({ ...sent, waiting: true, dirty: true })).toBe("reviewing");
+  expect(reviewMode({ ...sent, waiting: true, changing: true })).toBe("reviewing");
+  expect(reviewMode({ ...sent, waiting: true, commentsOff: true })).toBe("status");
 });

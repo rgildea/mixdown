@@ -241,7 +241,9 @@ test("two guests review a 2-track project; a new mix, also approved, and withdra
   await row(g1.page, a).getByRole("link", { name: a }).click();
   await expect(row(g1.page, a)).toContainText("J.M. · also K.");
   await expect(verdictRow(g1.page, a).getByRole("button", { name: "Withdraw" })).toHaveCount(0);
-  await bar(g1.page).getByRole("button", { name: "Change" }).click();
+  // B's v2 waits for them, so the bar leads there and Change is beside what they sent (#927).
+  await expect(bar(g1.page).getByRole("link", { name: `Go to ${b}` })).toBeVisible();
+  await verdictRow(g1.page, a).getByRole("button", { name: "Change" }).click();
   // A (their own approval stands) has no toggle and Approve all skips it. B's comment was on v1, so B is to go on v2.
   await expect(verdictRow(g1.page, a)).toContainText("Approvedyou");
   await expect(pick(g1.page, a, "Approve")).toHaveCount(0);
@@ -260,13 +262,13 @@ test("two guests review a 2-track project; a new mix, also approved, and withdra
   await expect(bar(g1.page).getByRole("button", { name: "Approve all" })).toBeEnabled();
   await pick(g1.page, b, "Request changes").click();
   await expect(bar(g1.page).getByTestId("review-counts")).toContainText("1 to go");
-  // Cancel drops a draft with picks and goes back to the sent review (#774).
+  // Cancel drops a draft with picks and goes back to the sent review (#774), with B's new mix still waiting (#927).
   await pick(g1.page, b, "Approve").click();
   await bar(g1.page).getByRole("button", { name: "Cancel" }).click();
-  await expect(bar(g1.page).getByText("Review sent")).toBeVisible();
-  await bar(g1.page).getByRole("button", { name: "Change" }).click();
+  await expect(bar(g1.page)).toContainText("1 new mix to review");
   await expect(pick(g1.page, b, "Approve")).toHaveAttribute("aria-pressed", "false");
   await row(g1.page, a).getByRole("link", { name: a }).click();
+  await verdictRow(g1.page, a).getByRole("button", { name: "Change" }).click();
   // Withdraw asks first (#774): Keep it changes nothing.
   await verdictRow(g1.page, a).getByRole("button", { name: "Withdraw" }).click();
   const withdrawDialog = g1.page.getByRole("dialog", { name: new RegExp(`^Withdraw your approval of ${a} v\\d+\\?$`) });

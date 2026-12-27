@@ -150,7 +150,9 @@ There are no other studio or client pages: the old `/songs/*` and `/listen/*` ad
   shows the Files card leading the page, above the track heading (`components/delivery-files.tsx`, #583): released,
   ready once paid, or withdrawn. On an album the card is a banner (summary, Download all, extra files) and each track
   downloads from its row in the track list (`FileDownload` in `review-sheet.tsx`, #603); a single keeps its file in the card. Once released (or locked) the player's own Download goes on a version the delivery lists (`isDelivered`) and the review stays one line in the bar
-  ("Review sent", from `project_review_status.my_verdict`, #624). The link's landing (`app/s/[token]`) says "Your
+  ("Review sent", from `project_review_status.my_verdict`, #624). A client back to a new mix (they reviewed or commented on
+  an earlier version, not reviewed the current one: `lib/new-mix-rules.ts`, #927) is told so on the landing, in the player,
+  the sheet, the comments and the bar. The link's landing (`app/s/[token]`) says "Your
   files for … are ready" only to a session that already holds a grant (`share_link_granted_project()`, then
   `client_delivery()` through RLS); anyone else gets the generic landing. Each Download fetches `/api/deliveries/items/:id/download`, which calls `download_delivery_item()` (live grant, active,
   free or paid; writes a `delivery_downloads` row) and only then signs the original's URL. The player's Download of a version
@@ -313,7 +315,11 @@ and calls `redeem_share_link`, which gives that user a `project_access` grant. R
 at once, because RLS checks the grant is still live on every read (`grant_is_live`: not revoked, not past its closing
 date, and the link's current password typed, ADR 0028). A link with a password asks for it on the landing; adding or
 changing it asks every client already in to type it again. When the review page shows in a client's browser it calls
-`record_link_open`, which keeps the link's first and last opening for the studio only (`share_link_opens`, ADR 0033).
+`record_link_open`, which keeps the link's first and last opening for the studio only (`share_link_opens`, ADR 0033). While
+a client plays, `record-plays.tsx` adds up how long each version was heard, following whatever the deck has audible, and
+saves it through `record_version_play` as one total per client and version (`version_plays`); the project page shows it on
+each track's line and in the version picker (`lib/play-rules.ts`). A review waits for the last of it to be saved; each
+verdict then keeps its own copy (`review_actions.heard_ms`), and the studio gets a caution for one with no play (#956).
 
 **Preview databases and CI** (ADR 0018, `.github/workflows/`). Every PR gets its own Supabase database ("branching"),
 built from the migrations, and Vercel builds a preview of the app against it. Merging applies the migrations to

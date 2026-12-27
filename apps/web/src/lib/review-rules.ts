@@ -182,15 +182,22 @@ export type ReviewStatusRow = {
   /** Who recorded the counting approval for the client (#178): a member's name for the studio, "the studio" for guests. */
   approved_recorder?: string | null;
   /** Open change requests on the current version, oldest first; `recorder` as above. No note since #292: comments say why. */
-  requests?: { name: string; recorder?: string | null }[] | null;
+  requests?: { name: string; recorder?: string | null; unplayed?: boolean }[] | null;
   my_approval_id: string | null;
-  /** Members only (#178): the current version's live approvals, to withdraw one at the client's request. */
-  live_approvals?: { id: string; name: string }[] | null;
+  /**
+   * Members only (#178): the current version's live approvals, to withdraw one at the client's request. `unplayed` (#956,
+   * also on `requests`): the client had no play of this version recorded when they sent it.
+   */
+  live_approvals?: { id: string; name: string; unplayed?: boolean }[] | null;
   /** The latest withdrawn approval of the current version (#235): who approved, and when it was given and withdrawn. */
   withdrawn?: Withdrawn | null;
   /** The caller's own latest verdict on the current version, and when (#583): the folded review line after release. */
   my_verdict?: string | null;
   my_verdict_at?: string | null;
+  /** The caller's own latest verdict on the newest version they reviewed, up to the current one (#927). */
+  my_last_verdict: Verdict | "withdrawn" | null;
+  my_last_version_number: number | null;
+  my_last_verdict_at: string | null;
 };
 
 /** project_review_status.withdrawn (#235). */
@@ -322,12 +329,35 @@ export type RecordRow = {
   withdrawn_by: string | null;
   /** The review it came in (#466): one review's rows share it. Null only for an action from before reviews had ids. */
   submission_id: string | null;
+  /** The client had no play of this version recorded when they sent it (#956). Always false for a guest. */
+  unplayed: boolean;
 };
 
 /** The withdrawn line for a track (#235): only while the status row's current version is the one shown. */
 export function withdrawnLine(row: ReviewStatusRow | undefined, currentVersionId: string | null): Withdrawn | null {
   if (!row?.withdrawn || !currentVersionId || row.current_version_id !== currentVersionId) return null;
   return row.withdrawn;
+}
+
+const checkWith = (names: readonly string[]) => endSentence(`Check with ${nameList(unique(names))}`);
+
+/**
+ * The studio's caution under a track (#956): the verdict its status shows came from a client with no play of that version
+ * recorded, or null. They may have listened on another device (ADR 0033, point 10), so it says to check, never that they
+ * didn't listen.
+ */
+export function unplayedLine(row: ReviewStatusRow | undefined): string | null {
+  const { kind } = trackStatus(row);
+  if (!row || (kind !== "approved" && kind !== "changes")) return null;
+  const names = ((kind === "approved" ? row.live_approvals : row.requests) ?? []).filter((v) => v.unplayed).map((v) => v.name);
+  if (names.length === 0) return null;
+  const verdict = kind === "approved" ? "Approved" : "Asked for changes";
+  return `${verdict}, but no play of v${row.current_version_number} is recorded. ${checkWith(names)}`;
+}
+
+/** The same under a verdict on the studio's approval record (#956). None once the approval is withdrawn. */
+export function unplayedNote(r: RecordRow): string | null {
+  return r.unplayed && !r.withdrawn_at ? `No play of v${r.version_number} was recorded before this. ${checkWith([r.display_name])}` : null;
 }
 
 /** Each track's rows, oldest first, keyed by track id. Rows for tracks not listed are dropped. */
@@ -492,15 +522,24 @@ export function myReviewLine(
   return { text: `You ${parts.join(" and ")}`, at };
 }
 
-export type ReviewMode = "status" | "reviewing" | "sent";
+export type ReviewMode = "status" | "reviewing" | "sent" | "waiting";
 
 /**
  * What the client's review page shows (#624, review C3): "status" for anyone who can't review here (a studio member, or
  * a link with comments and reviews off, #639); "sent" once they have a review on record and aren't changing it, the
- * same after a reload; else "reviewing". A pick or a note in progress is always reviewing.
+ * same after a reload; else "reviewing". A pick or a note in progress is always reviewing. "waiting" (#927): they have
+ * reviewed before, a track has a new mix for them, and they haven't picked anything yet.
  */
-export function reviewMode(p: { canReview: boolean; commentsOff: boolean; sentAt: string | null; dirty: boolean; changing: boolean }): ReviewMode {
+export function reviewMode(p: {
+  canReview: boolean;
+  commentsOff: boolean;
+  sentAt: string | null;
+  dirty: boolean;
+  changing: boolean;
+  waiting: boolean;
+}): ReviewMode {
   if (!p.canReview || p.commentsOff) return "status";
+  if (p.waiting && !p.dirty && !p.changing) return "waiting";
   return p.sentAt && !p.dirty && !p.changing ? "sent" : "reviewing";
 }
 

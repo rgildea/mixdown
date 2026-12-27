@@ -43,12 +43,16 @@ export type StudioSheetTrack = {
   openComments: number;
   /** Resolved comments on the current version (#773): how far the change requests have come. */
   resolvedComments: number;
+  /** Who played the current version (#454): "Partly played by J.M.". Null with no mix, or before the project is shared. */
+  played: string | null;
   /** The review status cell (#93), rendered on the server. */
   status: ReactNode;
   /** Its current version is approved (a change request beside it then names no next step, #229). */
   approved: boolean;
   /** Open change requests on the current version (#93): who asked; the open comments say what (#292). */
   requests: readonly { name: string; recorder?: string | null }[];
+  /** The caution about a verdict with no play recorded (#956): a line under the version and length line. */
+  unplayed?: ReactNode;
   /** The latest withdrawn approval of the current version (#235): a line under the version and length line (#621). */
   withdrawn?: ReactNode;
   /** A delivery line under the row (#103): "Deliver v3 instead of v2?" or "v3 is newer than delivered v2". */
@@ -384,8 +388,9 @@ function TrackRow({
               firstUpload ? undefined : (
                 <>
                     {/* "v2 · 3:57 · 2 versions · 1 open comment" (#621): the old VERSION and OPEN CMTS columns. A withdrawn
-                        approval goes on its own line under it, so the version and count always show. */}
-                    <p className="truncate text-xs text-subtle">
+                        approval goes on its own line under it, so the version and count always show. Who played it comes last
+                        (#454, studio A); on a phone the line wraps. */}
+                    <p className="text-xs text-subtle sm:truncate">
                       {version && `${version} · `}
                       {t.sub}
                       {t.currentVersionId && open > 0 && (
@@ -396,7 +401,9 @@ function TrackRow({
                           </span>
                         </>
                       )}
+                      {t.played && ` · ${t.played}`}
                     </p>
+                    {t.unplayed}
                     {t.withdrawn}
                 </>
               )

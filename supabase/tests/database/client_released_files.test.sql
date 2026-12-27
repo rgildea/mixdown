@@ -1,10 +1,10 @@
 -- The client's side of a release (#583, flow review #541). Run: npm run db:test
 -- share_link_granted_project names a link's project only to a session that already holds a live grant on it (never
 -- anon, never by token alone). project_review_status's my_verdict is the caller's own latest live verdict on each
--- track's current version, never another reviewer's.
+-- track's current version, never another reviewer's; my_last_* (#927) the same on the newest version they reviewed.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(17);
+select plan(26);
 \ir helpers/app_reserves_storage.psql
 
 -- Alice (engineer, owns the project), Bob (engineer, another studio), Carol (guest with the link), Dave (anonymous,
@@ -33,6 +33,10 @@ create function pg_temp.login_as(uid uuid) returns void language sql as $$
 $$;
 create function pg_temp.granted() returns uuid language sql as $$
   select public.share_link_granted_project('tok-client-released-xxxxxxxxxxxxxxxxxx');
+$$;
+create function pg_temp.last_said(track uuid) returns text language sql as $$
+  select my_last_verdict || ' v' || my_last_version_number
+  from public.project_review_status('58300000-0000-0000-0000-00000000000a') where track_id = track;
 $$;
 create function pg_temp.mine(track uuid) returns text language sql as $$
   select my_verdict from public.project_review_status('58300000-0000-0000-0000-00000000000a') where track_id = track;
@@ -97,6 +101,33 @@ select is((select count(*)::int from public.project_review_status('58300000-0000
 select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
 select public.withdraw_approval('78300000-0000-0000-0000-0000000000c1');
 select is(pg_temp.mine('58300000-0000-0000-0000-0000000000a1'), null, 'a withdrawn approval is no verdict');
+
+-- ---------- my_last_* (#927): what the caller said on the newest version they reviewed ----------
+select is(pg_temp.last_said('58300000-0000-0000-0000-0000000000a1'), 'withdrawn v1', 'a withdrawn approval still says Carol reviewed v1');
+select is(pg_temp.last_said('58300000-0000-0000-0000-0000000000a2'), 'request_changes v1', 'her change request on the current version');
+select pg_temp.login_as('a1111111-1111-1111-1111-111111111111');
+select is((select count(*)::int from public.project_review_status('58300000-0000-0000-0000-00000000000a') where my_last_verdict is not null), 0,
+  'the studio member has none, not even one they recorded for the client');
+insert into public.versions (id, track_id, version_number, object_key, original_filename, name, mime_type, size_bytes)
+values ('78300000-0000-0000-0000-0000000000b2', '58300000-0000-0000-0000-0000000000a2', 2, 'k/b2.wav', 'b2.wav', 'b2', 'audio/wav', 10);
+reset role;
+update public.tracks set current_version_id = '78300000-0000-0000-0000-0000000000b2' where id = '58300000-0000-0000-0000-0000000000a2';
+select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
+select is(pg_temp.mine('58300000-0000-0000-0000-0000000000a2'), null, 'v2 is out: Carol has no verdict on the current version');
+select is(pg_temp.last_said('58300000-0000-0000-0000-0000000000a2'), 'request_changes v1', 'and is still told what she said on v1');
+select ok((select my_last_verdict_at is not null from public.project_review_status('58300000-0000-0000-0000-00000000000a')
+  where track_id = '58300000-0000-0000-0000-0000000000a2'), 'with its time');
+select pg_temp.login_as('e5555555-5555-5555-5555-555555555555');
+select is(pg_temp.last_said('58300000-0000-0000-0000-0000000000a2'), 'approve v1', 'Erin gets her own, not Carol''s');
+select is(pg_temp.last_said('58300000-0000-0000-0000-0000000000a1'), null, 'and nothing on a track she never reviewed');
+-- The studio goes back to v1 after Carol reviewed v2: v1, not the later v2, is what she last reviewed up to the current one.
+reset role;
+insert into public.review_actions (submission_id, track_id, version_id, action, actor_id, display_name) values
+  ('78300000-0000-0000-0000-00000000000c', '58300000-0000-0000-0000-0000000000a2', '78300000-0000-0000-0000-0000000000b2',
+   'approve', 'c3333333-3333-3333-3333-333333333333', 'Carol');
+update public.tracks set current_version_id = '78300000-0000-0000-0000-0000000000b1' where id = '58300000-0000-0000-0000-0000000000a2';
+select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
+select is(pg_temp.last_said('58300000-0000-0000-0000-0000000000a2'), 'request_changes v1', 'a verdict on a version past the current one is left out');
 
 -- ---------- Revoked ----------
 reset role;
