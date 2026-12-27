@@ -3,7 +3,7 @@
 -- never commits. The race with the review that approves the last track is in withdrawn_approval_race.test.sql.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(26);
+select plan(29);
 \ir helpers/app_reserves_storage.psql
 
 delete from vault.secrets where name in ('email_worker_key', 'email_drain_url');
@@ -190,7 +190,29 @@ select is((select count(*)::int from private.project_approval_mail), 0, 'the sen
 select is((select bool_or(ended_all_approved) from private.email_outbox where kind = 'approval_withdrawn' and sent_at is null), false,
   'a withdrawal after a newer mix didn''t end the approved state');
 
--- 8. Caps, and a member who left.
+-- 8. A withdrawal ended "all approved", it was emailed again, then a new mix ended it: no unsent withdrawal did, not the
+-- earlier one nor a later one. Going back to the first mix of Headlights sets up each case.
+create function pg_temp.use_mix_of_a(n int) returns void language sql as $$
+  update public.tracks set current_version_id = ('72000000-0000-0000-0000-0000000000a' || n)::uuid
+  where id = '71000000-0000-0000-0000-00000000000a' $$;
+create function pg_temp.ended() returns boolean language sql as $$
+  select bool_or(ended_all_approved) from private.email_outbox where kind = 'approval_withdrawn' and sent_at is null $$;
+delete from public.review_actions;
+select pg_temp.use_mix_of_a(1);
+select pg_temp.approve('c3333333-3333-3333-3333-333333333333', 'J.M.', 'a', 'b');
+select pg_temp.approve('d4444444-4444-4444-4444-444444444444', 'K.L.', 'b');
+select pg_temp.done();
+select pg_temp.withdraw('c3333333-3333-3333-3333-333333333333', 'J.M.', 'a');
+select is(pg_temp.ended(), true, '(the withdrawal ended it)');
+select pg_temp.approve('d4444444-4444-4444-4444-444444444444', 'K.L.', 'a');  -- another client: the withdrawal still goes
+select pg_temp.use_mix_of_a(2);
+select is(pg_temp.ended(), false, 'once "all approved" is sent again, an unsent withdrawal no longer says it ended it');
+select pg_temp.withdraw('d4444444-4444-4444-4444-444444444444', 'K.L.', 'b');
+select is(pg_temp.ended(), false, '…and a withdrawal after a newer mix doesn''t take the line from it');
+select pg_temp.done();
+select pg_temp.withdraw('c3333333-3333-3333-3333-333333333333', 'J.M.', 'b');
+
+-- 9. Caps, and a member who left.
 select pg_temp.age('11 minutes');
 insert into private.email_sends (kind, recipient_user_id, claim_id, sent_at)
   select 'client_commented', 'a1111111-1111-1111-1111-111111111111', gen_random_uuid(), now() - interval '1 hour' from generate_series(1, 20);
@@ -202,7 +224,7 @@ insert into private.email_sends (kind, recipient_user_id, claim_id, sent_at)
   select 'client_commented', 'a7777777-7777-7777-7777-777777777777', gen_random_uuid(), now() - interval '1 hour' from generate_series(1, 50);
 select is(pg_temp.claim(), '[]'::jsonb, 'at 50 emails a day in total it waits too');
 
--- 9. Nobody but the definer functions reads it.
+-- 10. Nobody but the definer functions reads it.
 select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
 select throws_ok($$ select private.email_withdrawal_payload('{}') $$, '42501', null, 'a guest cannot read a withdrawal payload');
 reset role;

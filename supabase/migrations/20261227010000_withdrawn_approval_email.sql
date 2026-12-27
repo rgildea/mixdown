@@ -33,7 +33,7 @@ comment on table private.email_outbox is
 comment on column private.email_outbox.withdraw_action_id is
   'An approval_withdrawn row''s withdrawal (#349): the withdraw row in review_actions.';
 comment on column private.email_outbox.ended_all_approved is
-  'An approval_withdrawn row (#349): this withdrawal, or one still unsent before it, ended a state "All tracks approved" was emailed for.';
+  'An approval_withdrawn row (#349): this withdrawal, or one still unsent before it, ended a state "All tracks approved" was emailed for, and that email hasn''t gone again since.';
 
 -- ---------------------------------------------------------------------------------------------------------------------
 -- At commit, under the lock enqueue_review_email takes: whichever of the two commits second sees the other.
@@ -81,6 +81,53 @@ create constraint trigger review_actions_enqueue_withdrawal
   execute function private.enqueue_withdrawal_email();
 comment on trigger review_actions_enqueue_withdrawal on public.review_actions is
   'At commit, a withdrawn approval emails the studio''s other members and forgets a sent "all approved" (enqueue_withdrawal_email). ADR 0014 point 14, #349. See docs/database.md.';
+
+-- ---------------------------------------------------------------------------------------------------------------------
+-- enqueue_review_email: as before, plus sending "all approved" again clears ended_all_approved on unsent withdrawals.
+create or replace function private.enqueue_review_email()
+returns trigger language plpgsql security definer set search_path = ''
+as $$
+declare
+  ws uuid;
+  v  uuid[];
+  completed boolean := false;
+begin
+  ws := (select p.workspace_id from public.projects p where p.id = new.project_id);
+  if ws is null then
+    return null;
+  end if;
+  perform pg_advisory_xact_lock(hashtext('mixdown.review_email:' || new.project_id::text));
+  if exists (select 1 from public.review_actions a where a.submission_id = new.id and a.action = 'approve') then
+    v := private.project_approved_versions(new.project_id);
+  end if;
+  if v is not null then
+    -- Atomic: of two reviews committing at once, only one sees the versions change.
+    with up as (
+      insert into private.project_approval_mail as m (project_id, versions) values (new.project_id, v)
+      on conflict (project_id) do update set versions = excluded.versions, sent_at = now()
+        where m.versions is distinct from excluded.versions
+      returning 1
+    )
+    select exists (select 1 from up) into completed;
+  end if;
+  if completed then
+    -- Whatever ends this state from here on, it isn't a withdrawal from before it.
+    update private.email_outbox set ended_all_approved = false
+    where kind = 'approval_withdrawn' and project_id = new.project_id and sent_at is null and ended_all_approved;
+    insert into private.email_outbox (kind, recipient_user_id, project_id, submission_id)
+    select 'project_approved', m.user_id, new.project_id, new.id
+    from public.workspace_members m where m.workspace_id = ws;
+  else
+    insert into private.email_outbox (kind, recipient_user_id, project_id, submission_id)
+    select 'review_submitted', m.user_id, new.project_id, new.id
+    from public.workspace_members m
+    where m.workspace_id = ws and m.user_id is distinct from new.recorded_by;
+  end if;
+  return null;
+end;
+$$;
+comment on function private.enqueue_review_email() is
+  'Trigger function for review_submissions_enqueue_email (deferred to commit): one project_approved row per member when this review completed approval (and no unsent withdrawal says it ended that state any more), else one review_submitted row per member except the recorder. ADR 0014, ADR 0020, #171, #349. See docs/database.md.';
 
 -- ---------------------------------------------------------------------------------------------------------------------
 -- What a withdrawal email says: one line per client and version (the last withdrawal), in track order, and whether the

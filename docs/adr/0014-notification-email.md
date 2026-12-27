@@ -484,7 +484,9 @@ columns, a template and a rewrite of one trigger. **Recurring cost: $0.** No new
       emailed for. The trigger notes that on the row (`ended_all_approved`): the withdrawal removed the project's
       `project_approval_mail` entry, and that entry was for the versions current now (if a newer mix had already ended
       it, the withdrawal didn't). Later withdrawals in the same window carry it too, so dropping the first one doesn't
-      lose the line. Claim leaves the line out if every track is approved again by the time it sends.
+      lose the line. Sending "All tracks approved" again clears it from the withdrawals still waiting: if a newer mix
+      then ends that state, none of them did. Claim leaves the line out if every track is approved again by the time
+      it sends.
     - **The trigger moves to commit and takes the lock.** `review_actions_forget_approval` becomes a **deferred
       constraint trigger**, renamed `review_actions_enqueue_withdrawal`, that takes the same per-project advisory lock
       as point 8 before it reads or deletes anything, then adds the rows. Today it runs at insert without the lock, so
@@ -613,3 +615,4 @@ columns, a template and a rewrite of one trigger. **Recurring cost: $0.** No new
 | 2026-12-23 | Point 13 Accepted. | Ryan, on the #728 decision card. PR #943 |
 | 2026-12-26 | Proposed: point 14, one `approval_withdrawn` email per member and project 10 minutes after an approval is withdrawn, none if the client approves the same version again first; the withdraw trigger moves to commit and takes point 8's per-project lock. | #349: the studio isn't told, and a withdrawal beside the final approval could suppress the next "All tracks approved". |
 | 2026-12-27 | Point 14 Accepted. | Ryan, on the #349 decision card. PR #969 |
+| 2026-12-27 | Point 14 clarified: "All tracks approved" going again clears the "no longer fully approved" flag on withdrawals still waiting. | Claude review of PR #969; Ryan asked for the fix |
