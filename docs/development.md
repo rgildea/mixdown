@@ -112,11 +112,11 @@ Every PR gets its own database (ADR 0018), so this is how any PR is tested, with
    PR's deployments, newest). Builds before the branch exists (pushes before the PR, the PR's first build) point at
    no database and show errors: that's expected (ADR 0018).
 3. Sign in at the preview's `/login` with your Supabase org address: the branch already has your account
-   (`supabase/seed-preview-invite.sql`, set up [below](#sign-in-on-previews-once-757)), and the first sign-in shows the
-   beta Terms step. The email comes from Supabase's built-in sender: it only delivers to members of the
-   Supabase org and allows a few emails an hour (ADR 0018). If it doesn't arrive, sign in with a generated link
-   instead, with the branch's own URL and service-role key (Supabase dashboard → switch to the branch → Project
-   Settings → API keys):
+   (`supabase/seed-preview-invite.sql`, set up [below](#sign-in-on-previews-once-757)), and the first sign-in shows
+   the beta Terms step. The email links to the branch alias, even if you signed in from a single build's address. The
+   email comes from Supabase's built-in sender: it only delivers to members of the Supabase org and allows a few
+   emails an hour (ADR 0018). If it doesn't arrive, sign in with a generated link instead, with the branch's own URL
+   and service-role key (Supabase dashboard → switch to the branch → Project Settings → API keys):
    ```bash
    curl -s -X POST "https://<branch-ref>.supabase.co/auth/v1/admin/generate_link" \
      -H "apikey: <branch key>" -H "Authorization: Bearer <branch key>" -H "Content-Type: application/json" \

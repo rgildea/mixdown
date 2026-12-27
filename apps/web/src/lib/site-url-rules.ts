@@ -33,3 +33,16 @@ export function pickSiteUrl(env: SiteUrlEnv): string {
   if (env.NODE_ENV !== "production") return "http://localhost:3000";
   throw new Error("No site URL configured: set NEXT_PUBLIC_SITE_URL to the app's public URL.");
 }
+
+/**
+ * The origin a sign-in email links back to: the one the person is on, except on a Vercel preview, where it is always the
+ * branch's address. A preview's database accepts only that one (ADR 0018), so signing in from a single build's own
+ * address got a link to the home page, signed out (#757).
+ */
+export function pickSignInOrigin(
+  env: { VERCEL_ENV?: string; VERCEL_BRANCH_URL?: string; NEXT_PUBLIC_SITE_URL?: string },
+  requestOrigin: string | null,
+): string {
+  if (env.VERCEL_ENV === "preview" && env.VERCEL_BRANCH_URL) return `https://${env.VERCEL_BRANCH_URL}`;
+  return requestOrigin ?? env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
+}

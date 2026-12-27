@@ -1,6 +1,6 @@
 // Which base URL share links use (#108, ADR 0005). Pure function: `npm run test:unit` (no browser, stack or dev server).
 import { expect, test } from "@playwright/test";
-import { pickSiteUrl } from "../src/lib/site-url-rules";
+import { pickSignInOrigin, pickSiteUrl } from "../src/lib/site-url-rules";
 
 const PROD = "https://mixdown.example";
 const vercel = { VERCEL_PROJECT_PRODUCTION_URL: "mixdown.example", NODE_ENV: "production" };
@@ -30,4 +30,15 @@ test("local development keeps the localhost URL", () => {
 
 test("a production build with no URL configured fails instead of linking to localhost", () => {
   expect(() => pickSiteUrl({ NODE_ENV: "production" })).toThrow("No site URL configured");
+});
+
+test("a sign-in email from a preview links to the branch's address, wherever the person was (#757)", () => {
+  const env = { VERCEL_ENV: "preview", VERCEL_BRANCH_URL: "mixdown-git-s1-x.vercel.app", NEXT_PUBLIC_SITE_URL: PROD };
+  expect(pickSignInOrigin(env, "https://mixdown-abc123.vercel.app")).toBe("https://mixdown-git-s1-x.vercel.app");
+});
+
+test("everywhere else a sign-in email links to the origin the person is on", () => {
+  const env = { VERCEL_ENV: "production", VERCEL_BRANCH_URL: "mixdown-git-main.vercel.app", NEXT_PUBLIC_SITE_URL: PROD };
+  expect(pickSignInOrigin(env, PROD)).toBe(PROD);
+  expect(pickSignInOrigin({}, "http://localhost:3000")).toBe("http://localhost:3000");
 });

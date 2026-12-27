@@ -3,6 +3,7 @@
 import { cookies, headers } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
 import { safeNext } from "@/lib/safe-next";
+import { pickSignInOrigin } from "@/lib/site-url-rules";
 import { NEXT_COOKIE, NEXT_COOKIE_OPTIONS } from "@/lib/auth-next";
 
 export type LoginState = { status: "idle" | "sent" | "error"; message?: string; email?: string };
@@ -16,10 +17,15 @@ export async function sendMagicLink(_prev: LoginState, formData: FormData): Prom
     return { status: "error", message: "Enter a valid email address.", email };
   }
 
-  // Use the origin the user is actually on (localhost, preview, or production).
-  // Supabase only honours it if it matches the Redirect URLs allowlist.
-  const h = await headers();
-  const origin = h.get("origin") ?? process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
+  // Supabase only honours the origin if it matches the Redirect URLs allowlist.
+  const origin = pickSignInOrigin(
+    {
+      VERCEL_ENV: process.env.VERCEL_ENV,
+      VERCEL_BRANCH_URL: process.env.VERCEL_BRANCH_URL,
+      NEXT_PUBLIC_SITE_URL: process.env.NEXT_PUBLIC_SITE_URL,
+    },
+    (await headers()).get("origin"),
+  );
 
   // The redirect URL must be exactly /auth/callback: the email template appends ?token_hash=…
   // (ADR 0009). The post-login destination travels in a cookie instead. If the link is opened
