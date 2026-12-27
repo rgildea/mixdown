@@ -68,6 +68,10 @@ insert into v select 'three', pg_temp.add(pg_temp.track_a(), s), s from (select 
 insert into v select 'keep', pg_temp.add(pg_temp.track_a(), s), s from (select pg_temp.stem(pg_temp.track_a()) s) x;
 insert into v select 'other', pg_temp.add(pg_temp.track_b(), s), s from (select pg_temp.stem(pg_temp.track_b()) s) x;
 reset role;
+-- One transaction gives every job the same created_at, and "oldest first" is then whatever order the rows are read in
+-- (it failed once in the #349 build). So: queued a second apart, in the order above.
+update private.audio_jobs j set created_at = now() - interval '1 minute' + x.n * interval '1 second'
+from (values ('one', 1), ('two', 2), ('three', 3), ('keep', 4), ('other', 5)) x(name, n) where j.version_id = pg_temp.vid(x.name);
 
 -- ---------- Every version is queued ----------
 select is((select count(*)::int from private.audio_jobs where version_id in (select id from v)), 5,
