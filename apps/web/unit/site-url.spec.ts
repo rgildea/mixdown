@@ -42,3 +42,9 @@ test("everywhere else a sign-in email links to the origin the person is on", () 
   expect(pickSignInOrigin(env, PROD)).toBe(PROD);
   expect(pickSignInOrigin({}, "http://localhost:3000")).toBe("http://localhost:3000");
 });
+
+test("a sign-in email's origin falls back: no branch address on the preview, no Origin header", () => {
+  expect(pickSignInOrigin({ VERCEL_ENV: "preview" }, "https://mixdown-abc123.vercel.app")).toBe("https://mixdown-abc123.vercel.app");
+  expect(pickSignInOrigin({ NEXT_PUBLIC_SITE_URL: PROD }, null)).toBe(PROD);
+  expect(pickSignInOrigin({}, null)).toBe("http://localhost:3000");
+});
