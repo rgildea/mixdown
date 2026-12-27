@@ -144,7 +144,8 @@ it up, or to change the address, from the repo root on a branch with an open PR:
    commit it).
 2. Give the key to the Supabase project, once: `npx supabase secrets set --env-file supabase/.env.keys --remote=<project-ref>`.
 3. Check that the file shows `encrypted:` and no plain address, then commit and push only `supabase/.env.preview`.
-4. Close and reopen the PR for a fresh branch, and sign in on its preview.
+4. Once Supabase's run for that push has finished, close and reopen the PR for a fresh branch, and sign in on its
+   preview. (Closed mid-run, the old branch's run fails on the PR with a 404; the next push clears it.)
 Keep `supabase/.env.keys` in 1Password: without it, step 1 makes a new key and step 2 has to run again.
 
 ## Domains setup (once, #11, #16)
