@@ -117,7 +117,7 @@ There are no other studio or client pages: the old `/songs/*` and `/listen/*` ad
   whether the link is live, and the active delivery. The Projects list reads every project's counts in one call
   (`project_progress()`); the project page uses the per-track statuses it already has. Only a sent review moves the turn,
   never a comment. Design: [`specs/920-whose-turn`](specs/920-whose-turn/README.md).
-- **Email:** triggers (a client comment, a review, a new version, a release or marking it paid, a client saying they've paid) write `private.email_outbox`; pg_cron calls `/api/email/drain` every minute;
+- **Email:** triggers (a client comment, a review, a new version, a release or marking it paid, a client saying they've paid, a withdrawn approval) write `private.email_outbox`; pg_cron calls `/api/email/drain` every minute;
   `email_claim_batch()` decides who gets what; the app renders and sends. A client gets new-version emails only if they
   gave an address on the review link (#262), kept on their grant (`project_access.notify_email`); the same address gets
   the "files are ready" email 10 minutes after a release (#456). [Diagram](database.md#review-comment-version-and-files-emails).
@@ -342,7 +342,7 @@ on each push.
 | A client's link says not found | The link was revoked or regenerated, or the token is wrong | `share_links` row, `redeem_share_link` |
 | A client already in is asked for a password | The studio added or changed the link's password: by design (ADR 0028 point 10) | `share_links.password_set_at` vs the grant's `project_access.password_ok_at` |
 | A sign-in email doesn't arrive | Locally Mailpit (port 55324); on production Supabase's Auth logs | Is the address invited (`private.invites`)? `supabase/templates/` |
-| A comment, review, new-version or files email doesn't arrive | `private.email_outbox` rows: `sent_at`, `attempts`, `last_error`, `next_attempt_at` | Vercel logs for `/api/email/drain`; the daily caps in `email_claim_batch` |
+| A comment, review, withdrawal, new-version or files email doesn't arrive | `private.email_outbox` rows: `sent_at`, `attempts`, `last_error`, `next_attempt_at` | Vercel logs for `/api/email/drain`; the daily caps in `email_claim_batch` |
 | An upload is refused with "Not enough room" | `workspace_storage(workspace)` as the member: used, limit, pending deletes | `private.storage_pending` rows for the studio (an old `claimed_until` or `check_after` in the past: is the worker running?) |
 | A version has no client preview ("No client preview yet", or "Making…" for minutes) | `private.audio_jobs` for the version: `attempts`, `last_error`, `next_attempt_at`, `claimed_until` | Vercel logs for `/api/audio/work` and the upload's Server Action (`audio worker`); `AUDIO_WORKER_KEY` matches Vault's `audio_worker_key` |
 | One part of the page doesn't update after an action | Does the Server Action call `refresh()`, and does that part read props (not a copy in `useState`)? | Reloading the page shows the database's truth |

@@ -138,6 +138,8 @@ select pg_temp.done();
 select pg_temp.login_as('a1111111-1111-1111-1111-111111111111');
 select public.withdraw_approval((select a.id from public.review_actions a where a.display_name = 'K.L.' and a.action = 'approve'));
 reset role;
+set constraints all immediate;
+set constraints all deferred;
 select is((select count(*)::int from private.project_approval_mail), 1, 'a withdrawal that leaves the track approved keeps the sent state');
 select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
 select public.submit_review('70000000-0000-0000-0000-000000000001', '[]', 'Just a thought', 'K.L.');
@@ -173,6 +175,8 @@ select pg_temp.login_as('a1111111-1111-1111-1111-111111111111');
 select public.withdraw_approval((select a.id from public.review_actions a
   where a.track_id = '71000000-0000-0000-0000-00000000000a' and a.action = 'approve'));  -- J.M.'s, the only one
 reset role;
+set constraints all immediate;  -- the withdrawal's trigger waits for commit (#349)
+set constraints all deferred;
 select is((select count(*)::int from private.project_approval_mail), 0, 'a withdrawal forgets the approved state');
 select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
 select public.submit_review('70000000-0000-0000-0000-000000000001',

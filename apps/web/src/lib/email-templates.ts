@@ -62,7 +62,8 @@ export type EmailVersion = {
 
 /**
  * One claimed group from email_claim_batch: one email to one recipient, about one track (client_commented) or one
- * review of a project (review_submitted, project_approved), or a client's payment claim (payment_claimed, #728).
+ * review of a project (review_submitted, project_approved), a client's payment claim (payment_claimed, #728), or the
+ * approvals withdrawn on a project (approval_withdrawn, #349).
  */
 export type EmailGroup = {
   send_id: string;
@@ -88,7 +89,14 @@ export type EmailGroup = {
   files?: EmailFiles | null;
   /** payment_claimed only (#728): the client who says they've paid; null when they never gave a name. */
   claim?: EmailPaymentClaim | null;
+  /** approval_withdrawn only (#349). */
+  withdrawal?: EmailWithdrawal | null;
 };
+
+/** One withdrawn approval (#349): whose, of which version, and the member who withdrew it (null: the client did). */
+export type EmailWithdrawnItem = { n: number; title: string; version_number: number; client: string; withdrawn_by: string | null };
+/** The withdrawals an email is about (email_withdrawal_payload). `no_longer_approved`: they ended an "all approved" state. */
+export type EmailWithdrawal = { no_longer_approved: boolean; items: EmailWithdrawnItem[] };
 
 export type EmailPaymentClaim = { name: string | null };
 
@@ -285,13 +293,14 @@ export function approvedSubject(project: string, trackCount: number): string {
 }
 
 const e = escapeHtml;
-const verdictTag = (v: EmailVerdict["verdict"]) =>
+type Tag = EmailVerdict["verdict"] | "withdrawn";
+const verdictTag = (v: Tag) =>
   v === "approve"
     ? `<span class="ok" style="background:${L.okSurface};color:${L.okText};padding:1px 7px;border-radius:2px;font-size:12px;font-weight:500;white-space:nowrap">Approved</span>`
-    : `<span class="bad" style="background:${L.badSurface};color:${L.badText};padding:1px 7px;border-radius:2px;font-size:12px;font-weight:500;white-space:nowrap">Changes requested</span>`;
+    : `<span class="bad" style="background:${L.badSurface};color:${L.badText};padding:1px 7px;border-radius:2px;font-size:12px;font-weight:500;white-space:nowrap">${v === "withdrawn" ? "Approval withdrawn" : "Changes requested"}</span>`;
 /** Under a change request (#292): "2 open comments · Open Overpass", linking to that track on the project page. */
 type Detail = { text: string; link: { label: string; url: string } };
-const trackRow = (t: { n: number; title: string; version_number: number }, v: EmailVerdict["verdict"], detail: Detail | null, who: string | null) =>
+const trackRow = (t: { n: number; title: string; version_number: number }, v: Tag, detail: Detail | null, who: string | null) =>
   `<tr><td class="row" style="padding:10px 0;border-top:1px solid ${L.line}">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
 <td style="font-size:14px;line-height:20px"><span class="subtle" style="font-family:ui-monospace,Menlo,monospace;color:${L.subtle};margin-right:8px">${trackNumber(t.n - 1)}</span><span class="fg" style="color:${L.fg};font-weight:500">${e(t.title)}</span>&nbsp;<span class="subtle" style="font-family:ui-monospace,Menlo,monospace;font-size:12px;color:${L.subtle}">v${t.version_number}</span></td>
@@ -684,6 +693,56 @@ export function renderPaymentClaimedEmail(group: Pick<EmailGroup, "project_title
   const footer = [memberLine(group.studio), "Mixdown doesn't handle the payment, so it can't check it for you."];
   const text = [subject, sub, "", lead, "", `${cta}: ${deliveryUrl}`, SIGN_IN_HINT, "", "--", ...footer].join("\n");
   const html = shell({ subject, preview: `${sub} ${lead}`, heading: subject, sub, noteLabel: "", note: null, lead, rows: "", cta, url: deliveryUrl, footer });
+  return { subject, text, html };
+}
+
+/** "J.M. withdrew approval of Headlights", "J.M. withdrew 2 approvals", or, for several clients or a member's own,
+ * "2 approvals withdrawn" / "J.M.'s approval of Headlights was withdrawn". */
+export function withdrawalLine(items: EmailWithdrawnItem[]): string {
+  const [first] = items;
+  const byOneClient = items.every((i) => i.client === first.client && i.withdrawn_by === null);
+  if (items.length === 1) return byOneClient ? `${first.client} withdrew approval of ${first.title}` : `${first.client}'s approval of ${first.title} was withdrawn`;
+  return byOneClient ? `${first.client} withdrew ${items.length} approvals` : `${items.length} approvals withdrawn`;
+}
+
+/**
+ * Withdrawn approvals (#349, ADR 0014 point 14): to each studio member but the one who withdrew them. The amber line
+ * says when they ended an "all approved" state. No time of day: we don't know the reader's time zone.
+ */
+export function renderWithdrawalEmail(group: Pick<EmailGroup, "project_title" | "studio"> & { withdrawal: EmailWithdrawal }, projectUrl: string): RenderedEmail {
+  const project = group.project_title ?? "Your project";
+  const { items, no_longer_approved } = group.withdrawal;
+  const heading = withdrawalLine(items);
+  const subject = `${project}: ${heading}`;
+  const lead = no_longer_approved ? `${project} is no longer fully approved. Check with your client before you deliver or invoice.` : undefined;
+  const who = (i: EmailWithdrawnItem) => (i.withdrawn_by ? `${i.client} · withdrawn by ${i.withdrawn_by}` : i.client);
+  const cta = `Open ${project}`;
+  const footer = [memberLine(group.studio), "Approvals you withdraw yourself aren't emailed to you."];
+  const text = [
+    subject,
+    "",
+    ...(lead ? [lead, ""] : []),
+    ...items.map((i) => `${trackNumber(i.n - 1)} ${i.title} v${i.version_number} · Approval withdrawn · ${who(i)}`),
+    "",
+    `${cta}: ${projectUrl}`,
+    SIGN_IN_HINT,
+    "",
+    "--",
+    ...footer,
+  ].join("\n");
+  const html = shell({
+    subject,
+    preview: lead ?? heading,
+    heading,
+    sub: project,
+    noteLabel: "",
+    note: null,
+    lead,
+    rows: items.map((i) => trackRow(i, "withdrawn", null, who(i))).join(""),
+    cta,
+    url: projectUrl,
+    footer,
+  });
   return { subject, text, html };
 }
 
