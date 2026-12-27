@@ -101,9 +101,10 @@ read 2026-12-24).
 
 **Checked on the local stack (2026-12-24):** with the secret set, the seed created the invite and the account, a
 magic link signed it in, and `/signup` with that address was refused (`user_already_exists`). With it unset, no
-secret was saved. The Supabase CLI also decrypted a dotenvx `.env.preview` given its key. **Not yet checked:** that
-a hosted branch decrypts `.env.preview` and allows the insert. This PR's own preview proves it after Ryan's one-time
-setup, before the merge.
+secret was saved. The Supabase CLI also decrypted a dotenvx `.env.preview` given its key.
+
+**Checked on this PR's own preview (2026-12-27):** a fresh branch decrypted `.env.preview` and created the account, and
+Ryan signed in with the magic link and ran no script.
 
 **Alternatives:**
 - *A GitHub Actions step that invites through the branch's API:* the fallback if a hosted branch fails the check above.
