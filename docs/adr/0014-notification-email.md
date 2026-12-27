@@ -2,7 +2,7 @@
 
 - Status: Accepted (version emails amendment, points 9 to 11, accepted 2026-12-02); files-ready email amendment,
   point 12, accepted 2026-12-07; "client says they've paid" amendment, point 13, accepted 2026-12-23; withdrawn
-  approval amendment, point 14, proposed 2026-12-26
+  approval amendment, point 14, accepted 2026-12-27
 - Date: 2026-11-23
 - Decided by: Ryan, 2026-11-23 (in the project chat; drafted by AI for #120)
 
@@ -612,3 +612,4 @@ columns, a template and a rewrite of one trigger. **Recurring cost: $0.** No new
 | 2026-12-23 | Proposed: point 13, one `payment_claimed` email per member when a client says they've paid, sent at once, dropped if the delivery is no longer waiting for an answer. | #728 (ADR 0025 amendment). |
 | 2026-12-23 | Point 13 Accepted. | Ryan, on the #728 decision card. PR #943 |
 | 2026-12-26 | Proposed: point 14, one `approval_withdrawn` email per member and project 10 minutes after an approval is withdrawn, none if the client approves the same version again first; the withdraw trigger moves to commit and takes point 8's per-project lock. | #349: the studio isn't told, and a withdrawal beside the final approval could suppress the next "All tracks approved". |
+| 2026-12-27 | Point 14 Accepted. | Ryan, on the #349 decision card. PR #969 |
