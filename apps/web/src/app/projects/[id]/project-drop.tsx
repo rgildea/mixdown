@@ -19,9 +19,12 @@ import {
   type RowDrop,
 } from "@/lib/drop-rules";
 import { useProjectUploads } from "../track-uploads";
-import { LeftOutNote } from "@/components/track-file-list";
+import { checkFiles, LeftOutNote, rowTitle } from "@/components/track-file-list";
+import { compareFileNames } from "@/lib/track-file-rules";
+import { matchTracks } from "@/lib/match-rules";
 import type { RenderAsk } from "@/lib/delivery-rules";
 import { RenderAskDialog, type RenderAskHandle } from "./render-ask";
+import { RoundDialog, type Round, type RoundPlan } from "./round-dialog";
 import { VersionDialog } from "./version-dialog";
 import { useAddTracks } from "./add-tracks";
 
@@ -54,7 +57,8 @@ const DropContext = createContext<Ctx | null>(null);
  * track's next version (the same upload as its Upload vN button, whose dialog this holds too); several are refused with a
  * message. Dropped anywhere else (header, comments), each file becomes a new track at the end, titled from its title tag, else its file name (title tag only:
  * the project has its artist, and new tracks go at the end whatever their track number tags say, #253), made at once
- * and uploaded up to 3 at a time (#338) with progress in its row (`TrackUploads.addFiles`). Files dropped on this project's
+ * and uploaded up to 3 at a time (#338) with progress in its row (`TrackUploads.addChecked`). If any file has a track's
+ * title, `RoundDialog` asks first whether they're new versions (#336). Files dropped on this project's
  * row on the Projects page join the same queue there (#365), and their note shows here. While files are dragged, the page's edge (amber for new tracks, grey over a
  * row), the row, and a badge by the pointer say what a drop does. Studio members only: the page authorizes itself, and
  * the actions it calls check membership again.
@@ -80,6 +84,9 @@ export function ProjectDrop({
   // The track whose Upload vN dialog is open (#769), and a count that starts each opening afresh. Held here, outside the
   // player and the sheet: they remount when another upload finishes, and the dialog must not close with them.
   const [opened, setOpened] = useState<{ n: number; trackId: string | null }>({ n: 0, trackId: null });
+  // The dropped files that match tracks, while the dialog asks about them (#336), and a count that starts each afresh.
+  const [asked, setAsked] = useState<{ n: number; round: Round | null }>({ n: 0, round: null });
+  const closeRound = () => setAsked((a) => ({ ...a, round: null }));
   const byId = new Map(tracks.map((t) => [t.id, t]));
   const trackOf = (target: string | null) => byId.get(targetTrackId(target) ?? "") ?? null;
   const uploadTo = byId.get(opened.trackId ?? "") ?? null;
@@ -95,10 +102,20 @@ export function ProjectDrop({
     uploads?.freshen(projectId); // an upload that finished on the way here (#351)
   });
 
-  function addNew(files: File[]) {
+  async function addNew(files: File[]) {
     if (!uploads) return;
     setError(null);
-    void uploads.addFiles(projectId, files);
+    const checked = await checkFiles(files);
+    const rows = checked.rows.toSorted((a, b) => compareFileNames(a.name, b.name));
+    const matches = matchTracks(rows.map(rowTitle), tracks);
+    if (matches.every((m) => m.kind === "none")) return uploads.addChecked(projectId, checked);
+    setAsked((a) => ({ n: a.n + 1, round: { rows, matches, leftOut: checked.leftOut } }));
+  }
+
+  function uploadRound({ versions, newTracks }: RoundPlan) {
+    closeRound();
+    for (const { track, file, deliversFor } of versions) void uploads?.send(projectId, track.id, file, track.next, track.title, { deliversFor, stay: true });
+    if (newTracks.length > 0) void uploads?.addTracks(projectId, newTracks);
   }
 
   async function cancelAll() {
@@ -125,7 +142,7 @@ export function ProjectDrop({
     if (t.renderAsk && askRef.current) {
       const answer = await askRef.current.ask({ file: f, next, title: t.title, approved: t.renderAsk, delivered: t.delivered ?? false });
       if (answer === null || uploads.pendingNow(t.id)) return; // Cancel, or an upload to it started meanwhile
-      uploads.send(projectId, t.id, f, next, t.title, answer === "review" ? undefined : answer.deliversFor);
+      uploads.send(projectId, t.id, f, next, t.title, answer === "review" ? {} : answer);
       return;
     }
     uploads.send(projectId, t.id, f, next, t.title);
@@ -170,6 +187,17 @@ export function ProjectDrop({
       />
       {children}
       <RenderAskDialog ref={askRef} />
+      <RoundDialog
+        opening={asked.n}
+        round={asked.round}
+        tracks={tracks.map((t) => ({ ...t, next: nextFor(t), busy: busyRow(t.id) }))}
+        onClose={closeRound}
+        onNewTracks={() => {
+          closeRound();
+          if (asked.round) void uploads?.addChecked(projectId, asked.round);
+        }}
+        onUpload={uploadRound}
+      />
       <VersionDialog
         opening={opened.n}
         track={uploadTo}
@@ -177,7 +205,7 @@ export function ProjectDrop({
         busy={uploadTo !== null && busyRow(uploadTo.id)}
         onClose={() => setOpened((o) => ({ ...o, trackId: null }))}
         onUpload={(file, deliversFor) => {
-          if (uploadTo) void uploads?.send(projectId, uploadTo.id, file, nextFor(uploadTo), uploadTo.title, deliversFor);
+          if (uploadTo) void uploads?.send(projectId, uploadTo.id, file, nextFor(uploadTo), uploadTo.title, { deliversFor });
         }}
       />
     </DropContext.Provider>
