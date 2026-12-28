@@ -7,7 +7,8 @@ const DAY = "(?:0[1-9]|[12]\\d|3[01])";
 /** What engineers put after a title to tell mixes apart: "v2", "ver 1.3", "mix 3", "final", "master", a date. */
 const ENDING = [
   "v(?:er(?:sion)?)?[ .]?\\d+(?:\\.\\d+)*",
-  "(?:mix|final|master(?:ed)?)(?:[ .-]?\\d+)?",
+  "mix[ .-]?\\d+", // never a bare "mix": "Headlights Radio Mix" is a title
+  "(?:final|master(?:ed)?)(?:[ .-]?mix)?(?:[ .-]?\\d+)?",
   `20\\d{2}[-. ]?${MONTH}[-. ]?${DAY}`, // 2026-12-28, 20261228
   `\\d{2}${MONTH}${DAY}`, // 261228
   "\\d{1,2}[-.]\\d{1,2}[-.](?:20)?\\d{2}", // 28.12.26, 12-28-2026
