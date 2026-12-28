@@ -4,10 +4,11 @@
 
 const MONTH = "(?:0[1-9]|1[0-2])";
 const DAY = "(?:0[1-9]|[12]\\d|3[01])";
-/** What engineers put after a title to tell mixes apart: "v2", "ver 1.3", "mix 3", "final", "master", a date. */
+/** What engineers put after a title to tell mixes apart: "v2", "ver 1.3", "mix 3", "mix B", "final", "master", a date. */
 const ENDING = [
   "v(?:er(?:sion)?)?[ .]?\\d+(?:\\.\\d+)*",
   "mix[ .-]?\\d+", // never a bare "mix": "Headlights Radio Mix" is a title
+  "mix[ .-][a-z]", // "Mix B" (RG, 2026-12-28)
   "(?:final|master(?:ed)?)(?:[ .-]?mix)?(?:[ .-]?\\d+)?",
   `20\\d{2}[-. ]?${MONTH}[-. ]?${DAY}`, // 2026-12-28, 20261228
   `\\d{2}${MONTH}${DAY}`, // 261228

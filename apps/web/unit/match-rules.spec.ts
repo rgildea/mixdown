@@ -16,7 +16,7 @@ test("an accent typed as one character or two is the same", () => {
 
 test("mix endings are ignored, one or several, bare or in brackets", () => {
   const endings = [
-    "v2", "V12", "v1.3", "v 2", "ver 2", "version 3", "mix 3", "mix3", "final", "FINAL 2", "master", "mastered", "master 2",
+    "v2", "V12", "v1.3", "v 2", "ver 2", "version 3", "mix 3", "mix3", "mix B", "Mix-b", "2026-12-28 Mix B", "(mix B)", "final", "FINAL 2", "master", "mastered", "master 2",
     "2026-12-28", "2026_12_28", "20261228", "261228", "28.12.26", "12-28-2026", "- final", "final mix", "final_mix_v2", "final mix 3", "v2 final master 2026-12-28",
     "(final)", "[v2]", "(final mix 3)", "(mix 3) v2",
   ];
@@ -24,11 +24,12 @@ test("mix endings are ignored, one or several, bare or in brackets", () => {
     expect(same(`Headlights ${e}`, "Headlights"), e).toBe(true);
     expect(same(`Headlights_${e}`, "Headlights"), `_${e}`).toBe(true);
   }
+  expect(same("Headlights 2026-12-28 Mix B", "Headlights 2026-12-20 Mix A")).toBe(true);
   expect(same("Headlights mix 2", "Headlights (final)")).toBe(true); // on the track's title too
 });
 
 test("words that only look like endings stay", () => {
-  for (const t of ["Headlights mix", "Headlights Radio Mix", "Headlights remix", "Headlights (Radio mix)", "Headlights (live)", "Headlights 2", "Headlights 1999", "Headlights part 2", "Headlightsv2", "Headlights 269999"])
+  for (const t of ["Headlights mix", "Headlights Radio Mix", "Headlights remix", "Headlights remix B", "Headlights mixb", "Headlights mix by", "Headlights Club Mix B", "Headlights (Radio mix)", "Headlights (live)", "Headlights 2", "Headlights 1999", "Headlights part 2", "Headlightsv2", "Headlights 269999"])
     expect(same(t, "Headlights"), t).toBe(false);
   expect(same("Headlights Radio Mix", "Headlights Radio")).toBe(false);
   expect(same("Headlights Radio Mix v2", "Headlights radio mix")).toBe(true);
