@@ -4,8 +4,8 @@ import { signIn } from "./mailpit";
 import { adminAddTrack, adminAddVersion, adminCreateTrack, adminSql, decodeSession } from "./tamper";
 import { DEV } from "./users";
 
-// A round of mixes dropped on the project page (#336): files with a track's title become its next version, once the
-// engineer has said so and seen where each one goes. What counts as the same title is in unit/match-rules.spec.ts.
+// A round of mixes dropped on the project page (#336): files that match a track become its next version, once the
+// engineer has said so and seen where each one goes. What counts as a match is in unit/match-rules.spec.ts.
 test.describe.configure({ mode: "parallel" });
 
 const row = (page: Page, title: string) => page.getByRole("table", { name: "Tracks" }).getByRole("row", { name: title, exact: true });
@@ -42,7 +42,7 @@ test("a mixed round: each file's track is shown, two for one track can't both go
   await dropOnPage(page, [audio("01 headlights_v2 FINAL.wav"), audio("Overpass mix 2.wav"), audio("Overpass mix 3.wav"), audio("Outro.wav"), text("notes.txt")]);
 
   const ask = page.getByRole("dialog", { name: "New versions or new tracks?" });
-  await expect(ask).toContainText("3 of 4 files have the title of a track in this project.");
+  await expect(ask).toContainText("3 of 4 files match a track in this project.");
   await expect(ask).toContainText("Left out notes.txt");
   await ask.getByRole("button", { name: "New versions" }).click();
 
@@ -80,7 +80,7 @@ test("a file that matches several tracks starts as a new track; Cancel uploads n
   const plan = page.getByRole("dialog", { name: "Where each file goes" });
   const overpass = plan.getByRole("combobox", { name: "Overpass v2.wav" });
   await expect(overpass.locator("option:checked")).toHaveText("New track");
-  await expect(plan).toContainText("2 tracks have this title. Pick one if this is its next version.");
+  await expect(plan).toContainText("2 tracks match. Pick one if this is its next version.");
   await expect(overpass.locator("option")).toHaveText(["New track", "v2 of Headlights", "v2 of Overpass (track 02)", "v2 of Overpass (track 03)"]);
   await plan.getByRole("button", { name: "Cancel" }).click();
   await expect(plan).toBeHidden();
@@ -94,6 +94,17 @@ test("a file that matches several tracks starts as a new track; Cancel uploads n
   expect(await rowTitles(page)).toEqual(["Headlights", "Overpass", "Overpass", "Headlights v2", "Overpass v2"]);
   await expect(page.getByTestId("track-upload-status")).toHaveCount(0, { timeout: 30_000 });
   expect(ids.map(versions)).toEqual([1, 1, 1]);
+});
+
+test("a file named like a renamed track's latest file is its next version", async ({ page }) => {
+  const [headlights] = await album(page, ["Headlights", "Overpass"]);
+  adminSql(`update public.versions set original_filename = 'HL- rough 2026-12-20 Mix A.wav' where track_id = '${headlights}'`);
+  await page.reload();
+  await dropOnPage(page, [audio("HL- rough 2026-12-28 Mix B.wav")]);
+  const ask = page.getByRole("dialog", { name: "New version or new track?" });
+  await expect(ask).toContainText("This file matches a track in this project.");
+  await ask.getByRole("button", { name: "New version" }).click();
+  await expect(page.getByRole("combobox", { name: "HL- rough 2026-12-28 Mix B.wav" }).locator("option:checked")).toHaveText("v2 of Headlights");
 });
 
 test("a file for an approved track asks what it is before it uploads (#585)", async ({ page }) => {

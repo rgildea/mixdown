@@ -1,4 +1,4 @@
-// Matching dropped files to tracks by title (#336). E2E (drop-round.spec.ts) drops a mixed round; these cover the rule.
+// Matching dropped files to tracks by name (#336). E2E (drop-round.spec.ts) drops a mixed round; these cover the rule.
 import { expect, test } from "@playwright/test";
 import { matchedLine, matchKey, matchTracks, targetLabel, targetProblem } from "../src/lib/match-rules";
 import { titleFromFileName } from "../src/lib/track-file-rules";
@@ -52,28 +52,44 @@ test("file names match once their track number and extension are gone", () => {
     expect(same(titleFromFileName(f), "Headlights"), f).toBe(true);
 });
 
+const track = (id: string, title: string, latestFile: string | null = null) => ({ id, title, latestFile });
+/** A file with this title tag, or none: then its title comes from its name. */
+const file = (name: string, tag?: string) => ({ name, title: tag ?? titleFromFileName(name) });
+
 test("each file matches no track, one, or several", () => {
-  const tracks = [
-    { id: "a", title: "Headlights" },
-    { id: "b", title: "Overpass" },
-    { id: "c", title: "Overpass (final)" },
-  ];
-  expect(matchTracks(["headlights v2", "Overpass mix 2", "Outro", "Headlights"], tracks)).toEqual([
+  const tracks = [track("a", "Headlights"), track("b", "Overpass"), track("c", "Overpass (final)")];
+  expect(matchTracks([file("headlights v2.wav"), file("Overpass mix 2.wav"), file("Outro.wav"), file("Headlights.wav")], tracks)).toEqual([
     { kind: "one", trackId: "a" },
     { kind: "several", count: 2 },
     { kind: "none" },
     { kind: "one", trackId: "a" },
   ]);
-  expect(matchTracks(["Outro"], [])).toEqual([{ kind: "none" }]);
+  expect(matchTracks([file("Outro.wav")], [])).toEqual([{ kind: "none" }]);
+});
+
+test("a file's title tag or file name matches a track's title or latest file name", () => {
+  const tracks = [track("a", "Headlights", "J.M. - HL rough 2026-12-20 Mix A.wav"), track("b", "Overpass", "Overpass.wav")];
+  const a = { kind: "one", trackId: "a" };
+  expect(matchTracks([file("bounce.wav", "Headlights v2")], tracks), "tag, title").toEqual([a]);
+  expect(matchTracks([file("Headlights v2.wav", "Untitled")], tracks), "file name, title, past a useless tag").toEqual([a]);
+  expect(matchTracks([file("J.M.- HL rough 2026-12-28 Mix B.wav", "Untitled")], tracks), "file name, latest file name").toEqual([a]);
+  expect(matchTracks([file("bounce.wav", "J.M. - HL rough")], tracks), "tag, latest file name").toEqual([a]);
+  expect(matchTracks([file("Headlights v2.wav", "Headlights")], [track("a", "Headlights", "Headlights.wav")]), "all four, still one track").toEqual([a]);
+});
+
+test("a file whose title tag and file name point at different tracks matches both", () => {
+  const tracks = [track("a", "Headlights"), track("b", "Overpass")];
+  expect(matchTracks([file("Overpass v2.wav", "Headlights")], tracks)).toEqual([{ kind: "several", count: 2 }]);
+  expect(matchTracks([file("Overpass v2.wav")], [track("a", "Headlights", "Overpass.wav"), track("b", "Overpass")])).toEqual([{ kind: "several", count: 2 }]);
 });
 
 test("the question counts the files that match", () => {
   const one = { kind: "one", trackId: "a" } as const;
   const none = { kind: "none" } as const;
-  expect(matchedLine([one])).toBe("This file has the title of a track in this project.");
-  expect(matchedLine([one, { kind: "several", count: 2 }])).toBe("All 2 files have the title of a track in this project.");
-  expect(matchedLine([one, one, none])).toBe("2 of 3 files have the title of a track in this project.");
-  expect(matchedLine([one, none])).toBe("1 of 2 files has the title of a track in this project.");
+  expect(matchedLine([one])).toBe("This file matches a track in this project.");
+  expect(matchedLine([one, { kind: "several", count: 2 }])).toBe("All 2 files match a track in this project.");
+  expect(matchedLine([one, one, none])).toBe("2 of 3 files match a track in this project.");
+  expect(matchedLine([one, none])).toBe("1 of 2 files matches a track in this project.");
 });
 
 test("a target names its version, and its number only when two tracks share a title", () => {

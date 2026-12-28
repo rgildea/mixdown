@@ -290,12 +290,13 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
     }
     return status.kind === "review" && status.approvedVersion !== null ? statusCell(t) : null;
   };
+  const newestOf = (t: (typeof tracks)[number]) =>
+    t.versions.reduce<(typeof t.versions)[number] | null>((a, b) => (a && a.version_number > b.version_number ? a : b), null);
   // The delivery line under a track (#103): "v3 is newer than delivered v2". Whether a new upload is a delivery render
   // is asked before it uploads (#585), so no question follows it.
   const deliveryNotice = (t: (typeof tracks)[number]) => {
     const item = deliveredOf.get(t.id);
-    const newest = t.versions.reduce<{ version_number: number } | null>((a, b) => (a && a.version_number > b.version_number ? a : b), null);
-    const newer = item ? newerThanDelivered(item, newest) : null;
+    const newer = item ? newerThanDelivered(item, newestOf(t)) : null;
     return item && newer !== null ? <NewerThanDelivered projectId={project.id} newer={newer} delivered={item.versionNumber} /> : null;
   };
   // Upload vN of a track whose current version is approved asks first (#585): deliver it instead, or a new mix for review.
@@ -445,7 +446,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
         {/* Manage versions opens from the track's ⋯ menu or the player's version picker (#138, ADR 0022). */}
         {refreshMs !== null && <PreviewRefresh everyMs={refreshMs} />}
         <ManageVersionsProvider>
-          <ProjectDrop projectId={project.id} title={project.title} tracks={tracks.map((t) => ({ id: t.id, title: t.title, nextVersion: t.next_version_number, ...askOf(t) }))}>
+          <ProjectDrop projectId={project.id} title={project.title} tracks={tracks.map((t) => ({ id: t.id, title: t.title, latestFile: newestOf(t)?.original_filename ?? null, nextVersion: t.next_version_number, ...askOf(t) }))}>
             <AddTracksProvider projectId={project.id} title={[project.title, project.artist].filter(Boolean).join(" · ")} trackCount={tracks.length}>
             {project.archived_at && <ArchivedBanner projectId={project.id} archivedAt={project.archived_at} clientName={clientName} />}
             {/* Keyed by the track count: deleting a track from its ⋯ menu re-renders this page, and the alert reads on mount. */}

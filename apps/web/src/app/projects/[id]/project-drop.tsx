@@ -29,10 +29,11 @@ import { VersionDialog } from "./version-dialog";
 import { useAddTracks } from "./add-tracks";
 
 /**
- * A track as its next version needs it: its title and the version the next upload becomes. `renderAsk` and `delivered`: an
+ * A track as its next version needs it: its title, its latest version's file name (a dropped file is matched to both,
+ * #336) and the version the next upload becomes. `renderAsk` and `delivered`: an
  * approved track's Upload and drop ask first what the file is (#585).
  */
-export type DropTrack = { id: string; title: string; nextVersion: number; renderAsk?: RenderAsk | null; delivered?: boolean };
+export type DropTrack = { id: string; title: string; latestFile: string | null; nextVersion: number; renderAsk?: RenderAsk | null; delivered?: boolean };
 
 type Ctx = {
   drag: FileDrag | null;
@@ -57,8 +58,8 @@ const DropContext = createContext<Ctx | null>(null);
  * track's next version (the same upload as its Upload vN button, whose dialog this holds too); several are refused with a
  * message. Dropped anywhere else (header, comments), each file becomes a new track at the end, titled from its title tag, else its file name (title tag only:
  * the project has its artist, and new tracks go at the end whatever their track number tags say, #253), made at once
- * and uploaded up to 3 at a time (#338) with progress in its row (`TrackUploads.addChecked`). If any file has a track's
- * title, `RoundDialog` asks first whether they're new versions (#336). Files dropped on this project's
+ * and uploaded up to 3 at a time (#338) with progress in its row (`TrackUploads.addChecked`). If any file matches
+ * a track, `RoundDialog` asks first whether they're new versions (#336). Files dropped on this project's
  * row on the Projects page join the same queue there (#365), and their note shows here. While files are dragged, the page's edge (amber for new tracks, grey over a
  * row), the row, and a badge by the pointer say what a drop does. Studio members only: the page authorizes itself, and
  * the actions it calls check membership again.
@@ -107,7 +108,7 @@ export function ProjectDrop({
     setError(null);
     const checked = await checkFiles(files);
     const rows = checked.rows.toSorted((a, b) => compareFileNames(a.name, b.name));
-    const matches = matchTracks(rows.map(rowTitle), tracks);
+    const matches = matchTracks(rows.map((r) => ({ title: rowTitle(r), name: r.name })), tracks);
     if (matches.every((m) => m.kind === "none")) return uploads.addChecked(projectId, checked);
     setAsked((a) => ({ n: a.n + 1, round: { rows, matches, leftOut: checked.leftOut } }));
   }

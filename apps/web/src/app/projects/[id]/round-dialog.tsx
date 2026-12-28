@@ -10,7 +10,7 @@ import { matchedLine, targetLabel, targetProblem, type Match } from "@/lib/match
 import type { DropTrack } from "./project-drop";
 import { RenderChoices, type RenderPick } from "./render-ask";
 
-/** Dropped files of which at least one has a track's title: the checked rows in file-name order, and each one's match. */
+/** Dropped files of which at least one matches a track: the checked rows in file-name order, and each one's match. */
 export type Round = { rows: FileListRow[]; matches: Match[]; leftOut: LeftOut[] };
 
 /** A track a file can go to: the version it would become, and whether another file is still going up to it. */
@@ -125,7 +125,7 @@ function PlanForm({ round: { rows, matches, leftOut }, tracks, onClose, onUpload
                 {!track && ` · Added at the end as "${rowTitle(row)}"`}
               </p>
               {!track && match.kind === "several" && (
-                <p className="text-sm text-muted">{match.count} tracks have this title. Pick one if this is its next version.</p>
+                <p className="text-sm text-muted">{match.count} tracks match. Pick one if this is its next version.</p>
               )}
               {row.note && <p className="text-muted">{row.note}</p>}
             </div>
