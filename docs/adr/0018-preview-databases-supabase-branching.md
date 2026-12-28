@@ -82,7 +82,7 @@ invite script. Previews went unused because of it. So:
    sign-in; it never lets anyone else in.
 5. **Production gets no invite**, because it never runs `seed.sql`. Supabase's docs don't say whether Deploy to
    production also saves `[db.vault]` secrets. If it does, the most that reaches production is an unused Vault entry
-   that nothing there reads. Checked on production after the merge.
+   that nothing there reads. Checked on production after the merge (2026-12-28): no secret in its Vault, no new invite.
 6. **The limit on preview databases goes from 3 to 4; the cap on open PRs stays 3.** At 3, Supabase has only ever run
    2 PRs' databases at once, and refused 4 of Sprint 20's 18 PRs, two of them with migrations. At 4, all three open
    PRs should get one.
@@ -173,3 +173,4 @@ Ryan signed in with the magic link and ran no script.
 | 2026-12-24 | Proposed: every preview database starts with Ryan's account, from an encrypted address (`supabase/.env.preview`) that `seed.sql` reads; the preview database limit goes from 3 to 4. | #757: the invite step kept previews unused, and the limit refused 4 of Sprint 20's 18 PRs a database. |
 | 2026-12-24 | "Ryan's account on every preview" Accepted, with the limit raised to 4 rather than open PRs capped at 2. | Ryan, on the #757 decision card: at most $9.81 more a month keeps three stories in flight. PR #962 |
 | 2026-12-27 | On a preview, a sign-in email always links to the branch's address (`VERCEL_BRANCH_URL`), not the address the person signed in from. The allowed redirects are unchanged. | A branch accepts `mixdown-git-*` only, so a sign-in from a single build's address would get a link to the home page, signed out (found trying #757 on its own preview). PR #962 |
+| 2026-12-28 | Point 5: the production check is recorded. | Ryan ran it after PR #962 merged: no invite address in production's Vault and no new invite (#757). |
