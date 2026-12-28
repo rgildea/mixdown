@@ -442,6 +442,11 @@ Where a control goes is decided by how often it's used, not by when it was added
   `one`): the drop zone with "Choose file", then the file's name, size and tags with "Choose another" and ×; secondary
   Cancel and primary "Upload v3". The file picker never opens bare. On an approved track, once the file is in, the
   question from #585 shows under it (deliver this file instead, or a new mix for review).
+- **A round of mixes** (#336): files dropped on a project page, any of which matches a track, open the same 640 px
+  dialog. First "New versions or new tracks?" (secondary Cancel and New tracks, primary New versions), then "Where each
+  file goes": a row per file with its name in mono and a select, "v3 of Headlights" or "New track". What stops an
+  upload (two files for one track, a track still uploading) is an error under its row and disables "Upload N files". An
+  approved track's row shows the #585 question.
 - **Share redeem** (`/s/[token]`): the link pages' header (below), then centered `text-title` ("{Studio} shared mixes
   with you") with the project's title (`font-medium`) and ` · artist` (`muted`) under it when the link has no password
   (#701), one `muted` line, a `lg` primary "Listen". The not-available pages use the same layout.

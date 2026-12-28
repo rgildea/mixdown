@@ -6,7 +6,7 @@ import { callAction, createVersionUploader, isBusy, useUnloadWarning, type Versi
 import { trackHref } from "@/lib/project-rules";
 import type { PendingNew } from "@/lib/drop-rules";
 import { compareFileNames, startUploads } from "@/lib/track-file-rules";
-import { checkFiles, rowTitle, type LeftOut } from "@/components/track-file-list";
+import { checkFiles, rowTitle, type FileListRow, type LeftOut } from "@/components/track-file-list";
 import { dropPickedVersion } from "@/components/version-review";
 import type { RunFile } from "@/lib/upload-progress-rules";
 import { createTrack } from "./actions";
@@ -55,11 +55,15 @@ type Run = { done: RunFile[]; seen: boolean };
 
 /** A new track to make from a file (#329): its title and the file to upload as its first version. */
 export type NewTrack = { title: string; file: File };
+/** Files after `checkFiles`: the ones that can be uploaded, and the ones left out. */
+export type CheckedFiles = { rows: FileListRow[]; leftOut: LeftOut[] };
 /** What `addTracks` made: the new tracks' ids, in order, and why it stopped early (and whether trying again can help). */
 export type MadeTracks = { trackIds: string[]; error: string | null; retryable: boolean };
 
 /** `keep`: see `addTracks`. `onMaking` hears each track as it starts being made: 0 for the first (#812). */
 type AddTracksOptions = { keep?: boolean; onMaking?: (index: number) => void };
+
+type SendOptions = { deliversFor?: string; stay?: boolean };
 
 type Uploads = {
   get: (trackId: string) => TrackUpload;
@@ -67,10 +71,11 @@ type Uploads = {
   pendingNow: (trackId: string) => boolean;
   /**
    * Sends `file` as the track's next version; `next` is the number its button showed, `title` the track's, `deliversFor`
-   * the approved version it is to be delivered instead of (#585), when the engineer said so before the upload. Resolves
-   * true once it's saved, false if it failed (its phase says why) or was cancelled.
+   * the approved version it is to be delivered instead of (#585), when the engineer said so before the upload. `stay`: one
+   * of a round (#336), so the page doesn't open its track when it's done. Resolves true once it's saved, false if it
+   * failed (its phase says why) or was cancelled.
    */
-  send: (projectId: string, trackId: string, file: File, next: number, title: string, deliversFor?: string) => Promise<boolean>;
+  send: (projectId: string, trackId: string, file: File, next: number, title: string, opts?: SendOptions) => Promise<boolean>;
   /**
    * Makes a track at the end of the project for each file, in order, then uploads them up to 3 at a time (#329, #338).
    * Every way to add tracks from files ends here (#351): a drop, New project, Add tracks (#534). Resolves once
@@ -84,6 +89,8 @@ type Uploads = {
    * order (#329). What it left out, and any error, go in the project's note.
    */
   addFiles: (projectId: string, files: File[]) => Promise<void>;
+  /** `addFiles` for files already checked: the project page checks them first, to match them to its tracks (#336). */
+  addChecked: (projectId: string, checked: CheckedFiles) => Promise<void>;
   /** The project's drop note, and clearing it (the next drag does). */
   note: (projectId: string) => DropNote;
   clearNote: (projectId: string) => void;
@@ -354,7 +361,7 @@ export function TrackUploads({ children }: { children: ReactNode }) {
     return { cancelled: ids.length, notRemoved: ids.length - gone.size };
   }
 
-  function send(projectId: string, trackId: string, file: File, next: number, title: string, deliversFor?: string): Promise<boolean> {
+  function send(projectId: string, trackId: string, file: File, next: number, title: string, { deliversFor, stay = false }: SendOptions = {}): Promise<boolean> {
     joinRun(projectId, trackId);
     // A new track from dropped files (Try again, or Upload mix on its row) takes its turn in the queue, so the cap of 3
     // holds for everything the drop uploads (#338).
@@ -370,7 +377,7 @@ export function TrackUploads({ children }: { children: ReactNode }) {
     // Where the engineer was when it was picked (page and selected track; not ?v or ?t): if they've since moved on, to
     // another track or to Add track (also in this layout), a finished upload doesn't pull them back.
     return new Promise((done) => {
-      queue.current.push({ projectId, trackId, file, version: { next, from: here() }, deliversFor, done });
+      queue.current.push({ projectId, trackId, file, version: { next, from: stay ? "" : here() }, deliversFor, done });
       runQueue();
     });
   }
@@ -399,10 +406,13 @@ export function TrackUploads({ children }: { children: ReactNode }) {
 
   async function addFiles(projectId: string, files: File[]) {
     patchNote(projectId, () => ({ error: null, leftOut: [] }));
-    const { rows, leftOut } = await checkFiles(files);
+    await addChecked(projectId, await checkFiles(files));
+  }
+
+  async function addChecked(projectId: string, { rows, leftOut }: CheckedFiles) {
     patchNote(projectId, () => ({ leftOut }));
     const tracks: NewTrack[] = rows
-      .sort((a, b) => compareFileNames(a.name, b.name))
+      .toSorted((a, b) => compareFileNames(a.name, b.name))
       .map((r) => ({ file: r.file, title: rowTitle(r) }));
     if (tracks.length > 0) await addTracks(projectId, tracks);
   }
@@ -550,6 +560,7 @@ export function TrackUploads({ children }: { children: ReactNode }) {
     send,
     addTracks,
     addFiles,
+    addChecked,
     note: (projectId) => notes[projectId] ?? NO_NOTE,
     clearNote: (projectId) => {
       if (notes[projectId] && (notes[projectId].error || notes[projectId].leftOut.length > 0))
@@ -624,7 +635,7 @@ export function useTrackUpload(trackId: string, nextVersion: number) {
     ...(arriving && { phase: { name: "finishing" } as const, fileName: u.saved?.fileName }),
     arriving,
     send: (projectId: string, file: File, next: number, title: string, deliversFor?: string) =>
-      uploads.send(projectId, trackId, file, next, title, deliversFor),
+      uploads.send(projectId, trackId, file, next, title, { deliversFor }),
     cancel: () => uploads.cancel(trackId),
     stop: () => uploads.stop(trackId),
   };

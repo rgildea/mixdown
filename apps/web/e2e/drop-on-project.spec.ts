@@ -1,4 +1,5 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+import { audio, dragFiles, text } from "./drag";
 import { signIn } from "./mailpit";
 import { wav } from "./share";
 import { newProject, openNewProject, TRACK_URL, trackIdOf } from "./projects";
@@ -15,27 +16,9 @@ import { bytes, id3Frames, riffChunk, textBody, wav as taggedWavOf, wavFmt } fro
 // instead of running the whole file on one, which would leave that worker finishing alone (#446).
 test.describe.configure({ mode: "parallel" });
 
-type Drop = { name: string; type: string; base64: string };
-const audio = (name: string, buffer = wav(1)): Drop => ({ name, type: "audio/wav", base64: buffer.toString("base64") });
-const text = (name: string): Drop => ({ name, type: "text/plain", base64: Buffer.from("not audio").toString("base64") });
 /** A one-second WAV with an ID3 title tag. */
 const titled = (title: string) =>
   taggedWavOf(wavFmt(), riffChunk("data", Buffer.alloc(44100 * 4)), riffChunk("id3 ", bytes(id3Frames(4, { id: "TIT2", body: textBody(3, title) }))));
-
-/** Drags files from "the desktop" over `target` (dragenter, dragover); returns the DataTransfer to drop there. */
-async function dragFiles(page: Page, target: Locator, files: Drop[]) {
-  const dataTransfer = await page.evaluateHandle((files) => {
-    const dt = new DataTransfer();
-    for (const f of files) {
-      const bytes = Uint8Array.from(atob(f.base64), (c) => c.charCodeAt(0));
-      dt.items.add(new File([bytes], f.name, { type: f.type }));
-    }
-    return dt;
-  }, files);
-  await target.dispatchEvent("dragenter", { dataTransfer, clientX: 400, clientY: 300 });
-  await target.dispatchEvent("dragover", { dataTransfer, clientX: 400, clientY: 300 });
-  return dataTransfer;
-}
 
 const sheet = (page: Page) => page.getByRole("table", { name: "Tracks" });
 const trackRows = (page: Page) => sheet(page).locator("tr[data-track-row]");

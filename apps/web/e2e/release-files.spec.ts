@@ -203,7 +203,7 @@ test("upload a delivery render, release, see it delivered, withdraw", async ({ p
   await pickNextVersion(page, 3, { name: "a master 2.wav", mimeType: "audio/wav", buffer: wav(2) }, a);
   const again = page.getByRole("dialog", { name: `Upload v3 of ${a}` });
   await expect(again).toContainText("J.M. approved v1, and it's in the delivery. What is a master 2.wav?");
-  await expect(again.getByRole("radio", { name: /^The file to deliver instead of v1/ })).toHaveAccessibleName(/Release again to send it\.$/);
+  await expect(again.getByRole("radio", { name: /^The file to deliver instead of v1/ })).toHaveAccessibleName(/It stays out of review\.$/);
   await again.getByRole("button", { name: "Cancel" }).click();
   expect(versionsOfA()).toBe("1:-,2:1");
 

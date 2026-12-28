@@ -136,9 +136,7 @@ export function RenderChoices({
           checked={pick === "render"}
           onPick={() => setPick("render")}
           title={`The file to deliver instead of v${m}`}
-          detail={`A re-render or new tags. It stays out of review; v${m} stays current and approved. ${
-            delivered ? "Release again to send it." : `Release files sends it in v${m}'s place.`
-          }`}
+          detail="A re-render or new tags. It stays out of review."
         />
         <Choice
           name={name}
