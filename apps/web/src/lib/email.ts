@@ -14,6 +14,7 @@ import {
   renderProjectApprovedEmail,
   renderReviewEmail,
   renderVersionEmail,
+  renderWithdrawalEmail,
   type EmailGroup,
   type RenderedEmail,
 } from "@/lib/email-templates";
@@ -84,6 +85,7 @@ function render(g: EmailGroup): Outgoing | null {
   }
   if (g.kind === "version_uploaded") return g.versions?.length ? renderVersionEmail({ ...g, versions: g.versions }, url) : null;
   if (g.kind === "payment_claimed") return g.claim ? renderPaymentClaimedEmail({ ...g, claim: g.claim }, `${url}/delivery`) : null;
+  if (g.kind === "approval_withdrawn") return g.withdrawal ? renderWithdrawalEmail({ ...g, withdrawal: g.withdrawal }, url) : null;
   if (!g.review) return null;
   if (g.kind === "review_submitted") return renderReviewEmail({ ...g, review: g.review }, url);
   if (g.kind === "project_approved") return renderProjectApprovedEmail({ ...g, review: g.review }, url);
