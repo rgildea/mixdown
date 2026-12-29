@@ -9,6 +9,7 @@ import { pageTitle, sortTracks, trackNumber } from "@/lib/project-rules";
 import { getReviewStatus } from "@/lib/reviews";
 import { clientWords, defaultDeliveryVersion, filesEmailMoment, newerThanDelivered, releasedLine } from "@/lib/delivery-rules";
 import { formatSize } from "@/lib/delivery-file-rules";
+import { fileInfoLine } from "@/lib/file-info-rules";
 import { ButtonLink } from "@/components/ui";
 import { LocalDate } from "@/components/local-date";
 import { ReleaseForm, type ReleaseTrack } from "./release-form";
@@ -50,7 +51,7 @@ export default async function DeliveryPage({ params, searchParams }: PageProps<"
   const { data: project, error } = await supabase
     .from("projects")
     .select(
-      "id, title, artist, client_access, payment_required, archived_at, project_studio_notes (client_name), tracks!tracks_project_fkey (id, title, position, created_at, current_version_id, versions!versions_track_id_fkey (id, version_number, name, original_filename, size_bytes, sha256, delivers_for_version_id))",
+      "id, title, artist, client_access, payment_required, archived_at, project_studio_notes (client_name), tracks!tracks_project_fkey (id, title, position, created_at, current_version_id, versions!versions_track_id_fkey (id, version_number, name, original_filename, size_bytes, sha256, delivers_for_version_id, mime_type, source_sample_format, source_bits, sample_rate, channels, bit_rate_kbps))",
     )
     .eq("id", id)
     .eq("workspace_id", workspace.id)
@@ -65,7 +66,7 @@ export default async function DeliveryPage({ params, searchParams }: PageProps<"
     supabase
       .from("deliveries")
       .select(
-        "id, payment, released_at, paid_at, paid_marked_by, payment_claimed_at, payment_claimed_name, delivery_items (id, position, kind, track_id, track_title, version_number, file_name, size_bytes, sha256, approved_version_number)",
+        "id, payment, released_at, paid_at, paid_marked_by, payment_claimed_at, payment_claimed_name, delivery_items (id, position, kind, track_id, version_id, track_title, version_number, file_name, size_bytes, sha256, approved_version_number)",
       )
       .eq("project_id", project.id)
       .is("withdrawn_at", null)
@@ -137,7 +138,11 @@ export default async function DeliveryPage({ params, searchParams }: PageProps<"
       : { data: [], error: null };
     if (emailError) throw emailError;
     const addresses = [...new Map((emailRows ?? []).flatMap((r) => (r.notify_email ? [[r.notify_email.toLowerCase(), r.notify_email]] : []))).values()];
-    const all = [...delivery.delivery_items].sort((a, b) => a.position - b.position);
+    // Each track's file details (#946), from the version that went out: the active delivery's versions can't be deleted.
+    const infoOf = new Map(tracks.flatMap((t) => t.versions.map((v) => [v.id, fileInfoLine(v)])));
+    const all = delivery.delivery_items
+      .map((i) => ({ ...i, info: i.version_id ? (infoOf.get(i.version_id) ?? null) : null }))
+      .sort((a, b) => a.position - b.position);
     const total = all.reduce((n, i) => n + i.size_bytes, 0);
     // Tracks, then the extra files (#358), in the delivery's order.
     const items = all.filter((i) => i.kind === "version");

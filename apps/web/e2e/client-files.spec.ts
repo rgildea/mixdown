@@ -56,6 +56,8 @@ test("a client sees nothing before release, downloads a released file, and sees 
   await expect(files(client).getByRole("heading", { name: "Your files are ready" })).toBeVisible();
   await expect(files(client)).toContainText("Released");
   await expect(files(client)).toContainText("1 track,");
+  // What the file is, read from its header at upload (#946).
+  await expect(files(client).getByTestId("file-info")).toHaveText("WAV · 44.1 kHz · 16-bit · Stereo");
   // The card leads the page: above the player, outside its pane.
   const cardBox = (await files(client).boundingBox())!;
   const mixBox = (await client.getByRole("region", { name: "Mix" }).boundingBox())!;

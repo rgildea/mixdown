@@ -3,6 +3,7 @@
 
 import { isUuid } from "./comment-rules";
 import { formatSize } from "./delivery-file-rules";
+import type { StoredFileInfo } from "./file-info-rules";
 import type { TrackStatus } from "./review-rules";
 
 /** The error code of a delete the active delivery refuses (the `*_refuse_delivered_delete` triggers). */
@@ -11,8 +12,8 @@ export const DELIVERED_DELETE_MESSAGE = "The released delivery lists this. Withd
 
 export type Payment = "free" | "required";
 
-/** A version as the release page needs it. */
-export type DeliveryVersion = {
+/** A version as the release page needs it, with its file details (#946). */
+export type DeliveryVersion = StoredFileInfo & {
   id: string;
   version_number: number;
   name: string;

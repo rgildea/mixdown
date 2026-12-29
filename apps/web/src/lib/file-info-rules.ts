@@ -1,6 +1,6 @@
 // A version's file info (#505, ADR 0010 "File info"): format, sample rate, bit depth or average bit rate, and channels.
 // Read from the file's header by the engineer's browser at upload (file-info.ts), checked here by finishUpload, and
-// worded here for the Stats panel. The database enforces the same bounds with CHECK constraints. Pure, so
+// worded here for the Stats panel and, on one line, wherever a delivery lists its files (#946). The database enforces the same bounds with CHECK constraints. Pure, so
 // unit/file-info-rules.spec.ts covers every edge.
 import { aiffDepthName } from "./audio-content";
 
@@ -93,7 +93,7 @@ const FORMAT_LABEL: Record<string, string> = {
   "audio/mp4": "M4A (AAC)",
 };
 
-/** The columns the Stats panel reads. */
+/** The columns the Stats panel and the delivery lists read. */
 export type StoredFileInfo = {
   mime_type: string;
   sample_rate: number | null;
@@ -128,6 +128,18 @@ export function fileInfoRows(v: StoredFileInfo): FileInfoRow[] | null {
       : { key: "bit-depth", label: "Bit depth", measure: null, value: depth ? aiffDepthName({ kind: depth.sampleFormat, bits: depth.bits }) : null },
     { key: "channels", label: "Channels", measure: null, value: v.channels ? formatChannels(v.channels) : null },
   ];
+}
+
+/**
+ * The same values on one line, "WAV · 48 kHz · 24-bit · Stereo", for a file in a delivery (#946). A value the header didn't
+ * give is left out; null for a type we don't know. With no label beside it, a bare channel count says what it counts.
+ */
+export function fileInfoLine(v: StoredFileInfo): string | null {
+  const rows = fileInfoRows(v);
+  if (!rows) return null;
+  return rows
+    .flatMap((r) => (r.value === null ? [] : [r.key === "channels" && v.channels! > 2 ? `${r.value} channels` : r.value]))
+    .join(" · ");
 }
 
 /**

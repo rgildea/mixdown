@@ -226,6 +226,34 @@ test("upload a delivery render, release, see it delivered, withdraw", async ({ p
   await expect(earlier.getByTestId("download-file").nth(0)).toContainText("J.M.guest");
 });
 
+test("file details follow the picked version and stay on the delivery (#946)", async ({ page }) => {
+  const { a, projectId, trackA } = await setUp(page);
+  // v1 is the 24-bit master and approved; v2 an MP3 bounce. B's header gave nothing but its format.
+  adminSql(`
+    update public.versions set original_filename = 'master 24.wav', sample_rate = 48000, channels = 2, source_sample_format = 'int', source_bits = 24
+      where track_id = '${trackA}' and version_number = 1;
+    update public.versions set original_filename = 'bounce.mp3', mime_type = 'audio/mpeg', sample_rate = 44100, channels = 2, bit_rate_kbps = 320
+      where track_id = '${trackA}' and version_number = 2;`);
+  await page.goto(`/projects/${projectId}/delivery`);
+  const tracks = page.getByTestId("release-track");
+  const first = tracks.nth(0);
+  await expect(first.getByTestId("release-file-name")).toHaveText("master 24.wav");
+  await expect(first.getByTestId("file-info")).toHaveText("WAV · 48 kHz · 24-bit · Stereo");
+  await expect(tracks.nth(1).getByTestId("file-info")).toHaveText("WAV");
+
+  const v2 = adminSql(`select id from public.versions where track_id = '${trackA}' and version_number = 2`);
+  await first.getByRole("combobox", { name: a }).selectOption(v2);
+  await expect(first.getByTestId("release-file-name")).toHaveText("bounce.mp3");
+  await expect(first.getByTestId("file-info")).toHaveText("MP3 · 44.1 kHz · 320 kbps · Stereo");
+
+  await page.getByRole("radio", { name: /Free download/ }).check();
+  await page.getByRole("button", { name: "Release files" }).click();
+  const delivered = page.getByRole("region", { name: "Released" }).getByTestId("download-file");
+  await expect(delivered.nth(0)).toContainText("bounce.mp3");
+  await expect(delivered.nth(0).getByTestId("file-info")).toHaveText("MP3 · 44.1 kHz · 320 kbps · Stereo");
+  await expect(delivered.nth(1).getByTestId("file-info")).toHaveText("WAV");
+});
+
 test("tamper: another studio can't release a project's files through the Server Action", async ({ page, browser }) => {
   const { projectId, trackA, trackB } = await setUp(page);
   await page.goto(`/projects/${projectId}/delivery`);

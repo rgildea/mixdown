@@ -25,6 +25,7 @@ import { newMixes } from "@/lib/new-mix-rules";
 import { CommentCountProvider, CommentsLink } from "@/components/comments-link";
 import { getProjectStudioName, getProjectTitle } from "@/lib/workspace";
 import { clientFiles, isDelivered } from "@/lib/delivery-rules";
+import { fileInfoLine } from "@/lib/file-info-rules";
 import { DeliveryFiles } from "@/components/delivery-files";
 import { LocalDate } from "@/components/local-date";
 import { lastOpenMoment } from "@/lib/link-rules";
@@ -127,6 +128,8 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
   ]);
   if (delivery.error) throw delivery.error;
   const files = clientFiles(delivery.data);
+  // What each file is (#946), for the Files card.
+  const infoOf = Object.fromEntries(tracks.flatMap((t) => t.versions.map((x) => [x.id, fileInfoLine(x)])));
   // Released or waiting on payment (#583): the files lead the page and the review bar folds to one line (#624).
   const released = files.state === "released" || files.state === "locked";
   // One way to download (#583, finding 8): the Files card has the delivered versions, so the player's own Download goes
@@ -259,7 +262,7 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
           {/* The Files card (#359; #583, flow review #541 option A): it leads the page across the full width, above the
               studio's message and the track heading, on every track, because the files are the project's. */}
           {files.state !== "none" && (
-            <DeliveryFiles files={files} studio={studio} recordHref={`/review/${project.id}/record`} projectTitle={project.title} tracksInSheet={album} canClaim={!membership.data} />
+            <DeliveryFiles files={files} studio={studio} recordHref={`/review/${project.id}/record`} projectTitle={project.title} tracksInSheet={album} infoOf={infoOf} canClaim={!membership.data} />
           )}
 
           {/* The studio's message to the client (#230, mockup 230-client): under the title on every track, with who it's

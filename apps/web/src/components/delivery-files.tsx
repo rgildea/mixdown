@@ -29,6 +29,7 @@ import { zipProgressLine, zipStoppedLine } from "@/lib/zip-rules";
  * Download moves there (`FileDownload` in its FILE column) and this card keeps its heading, Download all and the extra
  * files only (`tracksInSheet`); the checksum line goes under the track list. A single has no track list: its file stays
  * here.
+ * #946: a track's file details are under its file name. An album's rows leave them to the Stats panel.
  * #728: while it waits for payment, a client presses I've paid once; then the card says the studio was told.
  */
 export function DeliveryFiles({
@@ -37,6 +38,7 @@ export function DeliveryFiles({
   recordHref,
   projectTitle,
   tracksInSheet = false,
+  infoOf,
   canClaim,
 }: {
   files: Exclude<ClientFiles, { state: "none" }>;
@@ -45,6 +47,8 @@ export function DeliveryFiles({
   projectTitle: string;
   /** An album (#603): the tracks' files are in the track list, so the card lists only the extra files. */
   tracksInSheet?: boolean;
+  /** Each version's file details on one line, by its id (#946). */
+  infoOf: Readonly<Record<string, string | null>>;
   /** A client, who can say they've paid (#728); not a studio member looking at their own link. */
   canClaim: boolean;
 }) {
@@ -123,6 +127,11 @@ export function DeliveryFiles({
                 <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                   <span className="break-words">{f.title}</span>
                   <FileName name={f.fileName} className="text-xs text-subtle" />
+                  {f.versionId && infoOf[f.versionId] && (
+                    <span className="font-mono text-xs text-subtle" data-testid="file-info">
+                      {infoOf[f.versionId]}
+                    </span>
+                  )}
                 </span>
               </>
             )}
