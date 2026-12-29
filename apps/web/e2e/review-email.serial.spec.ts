@@ -115,3 +115,64 @@ test("a client's review emails the studio; the review that approves the last tra
   expect(adminSql(`select count(*) from private.email_outbox where project_id = '${projectId}' and sent_at is null`)).toBe("0");
   await ctx.close();
 });
+
+test("a client who comments on two tracks and then reviews both sends the studio one email, with both counts (#931)", async ({ page, browser }) => {
+  test.slow(); // two uploads, two browsers and two drains
+  const stamp = Date.now();
+  const title = `One mail ${stamp}`;
+  const a = `Headlights ${stamp}`;
+  const b = `Overpass ${stamp}`;
+  await signIn(page, DEV);
+  const projectPath = await newProject(page, title, { client: "J.M." });
+  const projectId = projectPath.split("/").pop()!;
+  await addTrack(page, projectPath, a);
+  await addTrack(page, projectPath, b);
+  await page.goto(projectPath);
+  const panel = await openShare(page);
+  await createLinkIn(panel);
+  const sharePath = new URL(await panel.getByLabel("Share link").inputValue()).pathname;
+  await closeShare(page);
+  adminSql(`update private.email_outbox set sent_at = now(), last_error = 'e2e' where sent_at is null;
+            delete from private.email_sends;`);
+  const drain = () => page.request.post("/api/email/drain", { headers: { "x-email-worker-key": KEY }, data: {} });
+
+  const { ctx, page: client } = await clientPage(browser);
+  await client.goto(sharePath);
+  await client.getByRole("button", { name: "Listen" }).click();
+  const comment = async (text: string) => {
+    await client.getByLabel("Comment", { exact: true }).focus();
+    const name = client.getByLabel("Your name");
+    if (await name.isVisible()) await name.fill("J.M.");
+    await client.getByLabel("Comment", { exact: true }).fill(text);
+    await client.getByRole("button", { name: "Post comment" }).click();
+    await expect(client.getByRole("region", { name: "Comments" }).getByText(text)).toBeVisible();
+  };
+  // A note on A, which they approve; the reason on B, where they request changes.
+  await comment("Love the intro");
+  await client.getByRole("group", { name: `Your review of ${a}` }).getByRole("button", { name: "Approve", exact: true }).click();
+  await sheet(client).getByRole("row", { name: b, exact: true }).getByRole("link", { name: b }).click();
+  await expect(client.getByRole("group", { name: `Your review of ${b}` })).toBeVisible();
+  await comment("Vocal buried");
+  await client.getByRole("group", { name: `Your review of ${b}` }).getByRole("button", { name: "Request changes" }).click();
+  await client.getByRole("region", { name: "Your review", exact: true }).getByRole("button", { name: "Submit review" }).click();
+  const dialog = client.getByRole("dialog", { name: "Send your review?" });
+  await dialog.getByRole("button", { name: "Send review" }).click();
+  await expect(dialog).toBeHidden();
+
+  expect((await drain()).status()).toBe(202);
+  await expect.poll(async () => (await mailTo(DEV, title)).length, { timeout: 20_000 }).toBe(1);
+  const [mail] = await mailTo(DEV, title);
+  expect(mail.Subject).toBe(`${title}: J.M. approved 1, requested changes on 1`);
+  expect(mail.Text).toMatch(new RegExp(`01 ${a} v1 · Approved\\r?\\n1 open comment: `));
+  expect(mail.Text).toMatch(new RegExp(`02 ${b} v1 · Changes requested\\r?\\n1 open comment: `));
+
+  // Past the comments' window, the next drain settles them: nothing is left to send.
+  adminSql(`update private.email_outbox set created_at = now() - interval '11 minutes' where sent_at is null`);
+  expect((await drain()).status()).toBe(202);
+  const left = `select count(*) from private.email_outbox o left join public.tracks t on t.id = o.track_id
+                where o.sent_at is null and coalesce(o.project_id, t.project_id) = '${projectId}'`;
+  await expect.poll(() => adminSql(left)).toBe("0");
+  expect(await mailTo(DEV, b)).toHaveLength(0); // a comment email's subject starts with its track
+  expect(await mailTo(DEV, a)).toHaveLength(0);
+  await ctx.close();
+});

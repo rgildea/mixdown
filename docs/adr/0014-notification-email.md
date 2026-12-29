@@ -2,7 +2,8 @@
 
 - Status: Accepted (version emails amendment, points 9 to 11, accepted 2026-12-02); files-ready email amendment,
   point 12, accepted 2026-12-07; "client says they've paid" amendment, point 13, accepted 2026-12-23; withdrawn
-  approval amendment, point 14, accepted 2026-12-27; confirmed addresses, point 10, accepted 2026-12-29 (ADR 0034)
+  approval amendment, point 14, accepted 2026-12-27; confirmed addresses, point 10, accepted 2026-12-29 (ADR 0034); one email for
+  a review and its comments, point 15, accepted 2026-12-29
 - Date: 2026-11-23
 - Decided by: Ryan, 2026-11-23 (in the project chat; drafted by AI for #120)
 
@@ -331,7 +332,7 @@ flowchart TD
 
     | Action | Studio members | Clients who gave an address |
     |---|---|---|
-    | A client comments (#116) | Every member | No |
+    | A client comments (#116) | Every member, unless that client's review email covers it (#931, point 15) | No |
     | A client submits a review, or a member records one (#171, #178) | Every member except the recorder | No |
     | A review approves the last track (#171) | Every member | No |
     | An approval is withdrawn (#349) | Every member except one who withdrew it for the client, 10 minutes after | No |
@@ -509,7 +510,44 @@ columns, a template and a rewrite of one trigger. **Recurring cost: $0.** No new
       approving again sends "All tracks approved". Each fails when its check is loosened. E2E against Mailpit: a
       guest withdraws, and the engineer gets one email.
 
+### One email for a review and its comments (#931)
+**What it buys, what it costs.** A client who comments on two tracks and then sends a review makes the studio's inbox
+say it three times: the review at once, then ten minutes later one comment email per track. It costs one column, a few
+lines in the review trigger and in claim, and a line in two templates. **Recurring cost: $0**, and fewer emails count
+toward the caps. No new email kind and no new personal data.
+
+15. **A review's email stands in for that reviewer's waiting comment emails (#931).** The review email stays short: it
+    calls the studio back to the site, so it has counts and links, never the comments' words (Ryan, 2026-12-28).
+    - **Which comments are covered.** When a client's review commits, `enqueue_review_email` marks the comment rows it
+      covers, per recipient: unsent `client_commented` rows for an open, top-level comment that this client (the same
+      person on the link) wrote on a version this review gives a verdict on. These are comments the review email
+      counts.
+    - **What still gets its own email:** a reply, a resolved comment, a comment on an older version, one on a track the
+      review doesn't mention (so every comment, when the review is only a note), another person's comment, and any
+      comment posted after the review. A review recorded by a member covers nothing: the client on the link didn't
+      send it.
+    - **Held, then dropped or let go.** A covered row names the review row it waits for (`covered_by`, FK to
+      `email_outbox`, `on delete set null`), and claim never sends it while it does. Claim first settles these rows:
+      once the review email was sent, they are dropped; once it gave up after its 5 attempts (about half an hour), they
+      are let go and leave as an ordinary comment email. So a failing review email delays the comments, never loses
+      them. Held rows don't open point 3's window for other people's comments.
+    - **The count on approved tracks.** A review email's approved tracks now show their open comments and a link, as
+      tracks with changes requested do (point 8), and nothing when there are none. "All tracks approved" shows it on
+      every track it lists, since a track can be approved with notes left to do. As today, the count is every open
+      comment on that version, whoever wrote it, read at send time.
+    - **Unchanged:** the review email goes at once, so a comment posted a minute later is a second email ten minutes
+      after it. A comment posted over ten minutes before the review may already have been emailed. Both accepted.
+    - **Tests.** pgTAP: comments on an approved track and on one with changes requested, then a review of both, make one
+      email per member, with both counts; each kind of comment in "What still gets its own email" is still emailed;
+      when the review email gives up, the comments it covered are emailed; when a member recorded the review, they are
+      emailed as usual. Each fails when its rule is loosened. E2E against Mailpit: a client comments on two tracks and
+      sends a review, and the engineer gets one email, also after the window has passed.
+
 ## Alternatives considered
+- **Drop the covered comment rows as soon as the review commits** (#931): no column, but a review email that then fails
+  for good loses the comments too.
+- **Put the comments' words in the review email** (#931): one email with everything, but a long review makes a long
+  email, and the studio has to open the site to act on it anyway. Ryan chose counts and links.
 - **Send a withdrawal at once** (next drain, about a minute), as a review: faster, but a client who withdraws several
   tracks sends several emails, and one who pressed it by mistake can't take it back. The studio waits 10 minutes.
 - **Send directly in the Route Handler's `after()`** without an outbox: simplest, but the anonymous client's session
@@ -619,3 +657,5 @@ columns, a template and a rewrite of one trigger. **Recurring cost: $0.** No new
 | 2026-12-27 | Point 14 Accepted. | Ryan, on the #349 decision card. PR #969 |
 | 2026-12-27 | Point 14 clarified: "All tracks approved" going again clears the "no longer fully approved" flag on withdrawals still waiting. | Claude review of PR #969; Ryan asked for the fix |
 | 2026-12-29 | Point 10: a new address for updates must be confirmed with a typed code, once #865 is built; addresses given earlier keep working. The codes are sent by Supabase Auth, so the caps in point 3 don't count them. | Settles what point 10 left for the public beta. Spike #961, ADR 0034 (accepted by RG 2026-12-29). PR #975. |
+| 2026-12-29 | Proposed: point 15, a review's email covers that reviewer's waiting comment emails on the versions it gives a verdict on, held until it is sent and let go if it gives up; the review and "All tracks approved" emails count open comments on approved tracks too. | #931: on the production walkthrough (#918) one review sent three emails. |
+| 2026-12-29 | Point 15 Accepted. | Ryan, on the #931 decision card. PR #981 |

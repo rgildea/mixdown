@@ -117,9 +117,9 @@ select is(pg_temp.rows('project_approved'), array['A.L.', 'gina@example.test'], 
 select is(pg_temp.rows('review_submitted'), '{}'::text[], '…instead of the review email');
 create temp table c2 as select pg_temp.claim() as j;
 select is((select j -> 0 -> 'review' -> 'tracks' from c2),
-  '[{"n": 1, "title": "Headlights", "recorder": null, "approved_by": "J.M.", "version_number": 1},
-    {"n": 2, "title": "Overpass", "recorder": "A.L.", "approved_by": "J.M.", "version_number": 1}]'::jsonb,
-  'the "all approved" email lists every track with who approved it and who recorded that');
+  '[{"n": 1, "track_id": "71000000-0000-0000-0000-00000000000a", "title": "Headlights", "recorder": null, "approved_by": "J.M.", "version_number": 1, "open_comments": 0},
+    {"n": 2, "track_id": "71000000-0000-0000-0000-00000000000b", "title": "Overpass", "recorder": "A.L.", "approved_by": "J.M.", "version_number": 1, "open_comments": 2}]'::jsonb,
+  'the "all approved" email lists every track with its open comments (#931), who approved it and who recorded that');
 select is((select j -> 0 -> 'review' ->> 'track_count' from c2), '2', '…and the track count');
 select pg_temp.done();
 
