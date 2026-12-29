@@ -30,7 +30,10 @@ jobs:
       issues: read
       id-token: write # OIDC exchange for the Claude GitHub App token
     outputs:
+      # GitHub withholds this whole output if any of it looks like a credential (#1001). review-prompt.md tells the
+      # reviewer what not to write; `finished` lets the comment say so if it happens anyway.
       result: ${{ steps.claude.outputs.structured_output }}
+      finished: ${{ steps.claude.outputs.structured_output != '' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -121,6 +124,7 @@ jobs:
         env:
           RESULT: ${{ needs.review.outputs.result }}
           REVIEW_JOB: ${{ needs.review.result }}
+          FINISHED: ${{ needs.review.outputs.finished }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         with:
@@ -140,7 +144,14 @@ jobs:
             try { r = JSON.parse(process.env.RESULT || "null"); } catch { r = null; }
 
             const lines = [MARKER, "## Claude review", ""];
-            if (!r) {
+            if (!r && process.env.FINISHED === "true") {
+              lines.push(
+                `**Review withheld by GitHub** for ${sha.slice(0, 7)}. The review finished, but GitHub took part of its ` +
+                "text for a credential and dropped all of it. This is not the same as no findings. What the reviewer " +
+                "must not write: `.github/review-prompt.md`, \"Text GitHub withholds\".",
+                "",
+              );
+            } else if (!r) {
               lines.push(
                 `**Review did not complete** for ${sha.slice(0, 7)} (review job: ${process.env.REVIEW_JOB}). ` +
                 `No result is not the same as no findings. See the [run](${process.env.RUN_URL}).`,
