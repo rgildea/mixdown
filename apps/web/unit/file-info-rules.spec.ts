@@ -1,6 +1,6 @@
 // File info rules (#505, ADR 0010 "File info"): what finishUpload keeps, and how the Stats panel words it.
 import { expect, test } from "@playwright/test";
-import { averageKbps, checkDepth, checkFileInfo, fileDetailsUnread, fileInfoRows, formatChannels, formatSampleRate, type StoredFileInfo } from "../src/lib/file-info-rules";
+import { averageKbps, checkDepth, checkFileInfo, fileDetailsUnread, fileInfoLine, fileInfoRows, formatChannels, formatSampleRate, type StoredFileInfo } from "../src/lib/file-info-rules";
 
 test("checkFileInfo keeps depth only for lossless types and bit rate only for lossy ones", () => {
   const all = { sampleRate: 48000, channels: 2, sampleFormat: "int", bits: 24, bitRateKbps: 320 };
@@ -107,6 +107,23 @@ test("the FILE group: depth for lossless, average bit rate for lossy, Not measur
   // A malformed stored depth isn't shown.
   expect(values({ source_sample_format: "float", source_bits: 16 })?.[2][2]).toBeNull();
   expect(fileInfoRows(stored({ mime_type: "audio/ogg" }))).toBeNull();
+});
+
+test("one line for a delivery's lists (#946): the same values, gaps left out", () => {
+  const line = (v: Partial<StoredFileInfo>) => fileInfoLine(stored(v));
+  const wav = { sample_rate: 48000, channels: 2, source_sample_format: "int", source_bits: 24 };
+  expect(line(wav)).toBe("WAV · 48 kHz · 24-bit · Stereo");
+  expect(line({ ...wav, source_sample_format: "float", source_bits: 32 })).toBe("WAV · 48 kHz · 32-bit float · Stereo");
+  // Lossy: the bit rate, never a depth.
+  expect(line({ mime_type: "audio/mpeg", sample_rate: 44100, channels: 1, bit_rate_kbps: 320 })).toBe("MP3 · 44.1 kHz · 320 kbps · Mono");
+  // A gap leaves no stray separator, wherever it is.
+  expect(line({ ...wav, sample_rate: null })).toBe("WAV · 24-bit · Stereo");
+  expect(line({ ...wav, channels: null })).toBe("WAV · 48 kHz · 24-bit");
+  expect(line({ mime_type: "audio/mp4" })).toBe("M4A (AAC)");
+  // With no label beside it, a number of channels says so.
+  expect(line({ ...wav, channels: 4 })).toBe("WAV · 48 kHz · 24-bit · 4 channels");
+  expect(line({ ...wav, channels: 6 })).toBe("WAV · 48 kHz · 24-bit · 6 (5.1) channels");
+  expect(line({ mime_type: "audio/ogg", sample_rate: 48000 })).toBeNull();
 });
 
 test("the FILE group's \"weren't read\" note: only when the rate or channels is missing", () => {

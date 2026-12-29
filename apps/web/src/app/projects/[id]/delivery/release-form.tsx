@@ -16,6 +16,8 @@ import { nameList } from "@/lib/review-rules";
 import { plural } from "@/lib/track-delete-rules";
 import { BusyActions } from "@/components/busy-block";
 import { FileHashes } from "@/components/file-hashes";
+import { FileName } from "@/components/file-name";
+import { fileInfoLine } from "@/lib/file-info-rules";
 import { formatBytes } from "@/lib/upload-rules";
 import type { ClientAccess } from "@/lib/access-rules";
 import { ExtraFiles, useExtrasUploading, type ListedFile } from "./extra-files";
@@ -30,8 +32,8 @@ export type ReleaseTrack = {
   approval: TrackApproval;
 };
 
-// The release form (#103, mockup B): Tracks (the version that goes out, picked per track, with its size and why it's
-// the default, the SHA-256s behind Details (#700); an unapproved track warns, never blocks), Extra files (#358; Release
+// The release form (#103, mockup B): Tracks (the version that goes out, picked per track, with its file name, size,
+// file details (#946) and why it's the default, the SHA-256s behind Details (#700); an unapproved track warns, never blocks), Extra files (#358; Release
 // waits until every one has finished uploading), then Payment. It starts on Require payment when the studio said Yes to
 // "Get paid before files go out?" at Share (#928). Otherwise neither choice is picked and Release stays disabled until
 // the studio picks one (ADR 0025: free is chosen, never a default).
@@ -130,12 +132,17 @@ export function ReleaseForm({
                     ))}
                   </select>
                 </div>
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pl-10 text-xs text-subtle">
+                <FileName name={v.original_filename} className="pl-10 text-xs text-muted" data-testid="release-file-name" />
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pl-10 text-xs text-subtle">
                   {reason.kind === "render" && <Tag tone="accent">Delivery render of approved v{reason.forVersion}</Tag>}
                   {reason.kind === "approved" && (
                     <Tag tone="success">{reason.by ? `Approved by ${reason.by}` : `Approved v${reason.version}`}</Tag>
                   )}
                   <span className="font-mono">{formatBytes(v.size_bytes)}</span>
+                  {/* Its own item, so on a phone it wraps whole, under the size. */}
+                  <span className="font-mono" data-testid="file-info">
+                    {fileInfoLine(v)}
+                  </span>
                 </div>
                 {reason.kind === "unapproved" && (
                   <p className="ml-10 rounded-control border border-accent-line bg-accent-surface px-3 py-2 text-sm text-foreground" data-testid="unapproved-warning">

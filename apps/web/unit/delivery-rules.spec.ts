@@ -36,6 +36,12 @@ const v = (n: number, renderOf: number | null = null): DeliveryVersion => ({
   size_bytes: n * 100,
   sha256: String(n).repeat(64),
   delivers_for_version_id: renderOf === null ? null : V(renderOf),
+  mime_type: "audio/wav",
+  sample_rate: 48000,
+  channels: 2,
+  source_sample_format: "int",
+  source_bits: 24,
+  bit_rate_kbps: null,
 });
 
 test("defaultDeliveryVersion: the newest render of the approved version, else the approved one, else the current one", () => {

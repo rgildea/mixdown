@@ -31,6 +31,8 @@ export type DeliveredFile = LogFile & {
   sha256: string | null;
   version_number: number | null;
   approved_version_number: number | null;
+  /** A track's file details on one line (#946); null for an extra file. */
+  info: string | null;
 };
 
 const NOTE = "A download means Mixdown handed out a link to the file; it can't tell whether the download finished.";
@@ -81,7 +83,8 @@ function Who({ names }: { names: string[] }) {
 
 /**
  * The file's name cell: a track's title over its file name, or an extra file's name with the file mark. A file of the
- * active delivery (#601, `record`) shows the record's facts on the mono line instead: what it stands for, or its size.
+ * active delivery (#601, `record`) shows the record's facts on the mono line instead: what it stands for, or its size;
+ * a track's file details go under it (#946).
  */
 function FileName({ file, number, record }: { file: LogFile; number: string | null; record: DeliveredFile | null }) {
   return (
@@ -94,6 +97,11 @@ function FileName({ file, number, record }: { file: LogFile; number: string | nu
             <span className="truncate font-mono text-xs text-subtle max-sm:whitespace-normal">
               {record ? deliveredDetail(record) : file.file_name}
             </span>
+            {record?.info && (
+              <span className="font-mono text-xs text-subtle" data-testid="file-info">
+                {record.info}
+              </span>
+            )}
           </>
         ) : (
           <>
