@@ -6,7 +6,7 @@ begin
     if new.is_anonymous or private.is_invited(new.email) then return new; end if;
     raise exception 'Mixdown is invite-only' using errcode='42501';
   end if;
-  -- A guest's first address, only once the code sent to it came back.
+  -- A guest's first address. This checks that a code was sent and leaves the rest to Supabase; the build must also check that this update is the confirming step.
   proven := old.email is null and coalesce(old.email_change,'')<>'' and coalesce(old.email_change_token_new,'')<>'';
   if old.is_anonymous and not new.is_anonymous and not proven then
     raise exception 'Confirm the address first' using errcode='42501'; end if;
@@ -48,7 +48,7 @@ begin
      or a.withdraws_action_id in (select x.id from public.review_actions x where x.submission_id in (select id from moved)));
   insert into public.version_plays as p select v.version_id, me, v.heard_ms, v.first_played_at, v.last_played_at from public.version_plays v join public.versions x on x.id=v.version_id join public.tracks t on t.id=x.track_id where v.user_id=g and t.project_id=any(mine)
    on conflict (version_id,user_id) do update set heard_ms=p.heard_ms+excluded.heard_ms, first_played_at=least(p.first_played_at,excluded.first_played_at), last_played_at=greatest(p.last_played_at,excluded.last_played_at);
-  -- The guest just opened the link, so its grant is the live one. (The build must also carry notify_* and pending mail.)
+  -- Takes the guest's grant, which is wrong when that one is dead and the account's is live: the build must keep the live one. It must also carry notify_* and pending mail.
   insert into public.project_access as a (project_id,user_id,share_link_id,role,created_at,password_ok_at)
    select project_id,me,share_link_id,role,created_at,password_ok_at from public.project_access where user_id=g and project_id=any(mine)
    on conflict (project_id,user_id) do update set share_link_id=excluded.share_link_id, password_ok_at=excluded.password_ok_at;

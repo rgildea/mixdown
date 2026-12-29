@@ -46,5 +46,7 @@ Also found:
   fills the code in, and whether the page is still there after a trip to the mail app, does need one. Until then the
   build must keep the "type the code" step across a reload.
 - **The hosted project:** its email limits and its code length (#976).
+- A client who is later invited getting a studio (ADR point 23): the prototype doesn't change `invite_user`. The probe
+  only shows that they have none before that.
 - The own-studio exception (ADR point 15): written, not tried.
 - Moving an address for updates, and email waiting to be sent, along with a guest's access. The prototype leaves both out.
