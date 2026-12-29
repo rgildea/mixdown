@@ -3,7 +3,7 @@
 - Status: Accepted (version emails amendment, points 9 to 11, accepted 2026-12-02); files-ready email amendment,
   point 12, accepted 2026-12-07; "client says they've paid" amendment, point 13, accepted 2026-12-23; withdrawn
   approval amendment, point 14, accepted 2026-12-27; confirmed addresses, point 10, accepted 2026-12-29 (ADR 0034); one email for
-  a review and its comments, point 15, **Proposed** 2026-12-29
+  a review and its comments, point 15, accepted 2026-12-29
 - Date: 2026-11-23
 - Decided by: Ryan, 2026-11-23 (in the project chat; drafted by AI for #120)
 
@@ -658,3 +658,4 @@ toward the caps. No new email kind and no new personal data.
 | 2026-12-27 | Point 14 clarified: "All tracks approved" going again clears the "no longer fully approved" flag on withdrawals still waiting. | Claude review of PR #969; Ryan asked for the fix |
 | 2026-12-29 | Point 10: a new address for updates must be confirmed with a typed code, once #865 is built; addresses given earlier keep working. The codes are sent by Supabase Auth, so the caps in point 3 don't count them. | Settles what point 10 left for the public beta. Spike #961, ADR 0034 (accepted by RG 2026-12-29). PR #975. |
 | 2026-12-29 | Proposed: point 15, a review's email covers that reviewer's waiting comment emails on the versions it gives a verdict on, held until it is sent and let go if it gives up; the review and "All tracks approved" emails count open comments on approved tracks too. | #931: on the production walkthrough (#918) one review sent three emails. |
+| 2026-12-29 | Point 15 Accepted. | Ryan, on the #931 decision card. PR #981 |
