@@ -48,3 +48,4 @@ supersedes the old one, which keeps its changelog.
 | [0032](0032-beta-terms-acceptance.md) | Engineers accept the beta Terms at first sign-in: a row per version accepted, written only by `accept_terms()`; the app gates studio pages | Accepted |
 | [0033](0033-what-we-record-about-a-clients-visit.md) | What we record about a client's visit: first and last open per link, and a running total heard per client and version; written through functions, read only by the studio, kept with the link or version | Accepted |
 | [0034](0034-client-accounts.md) | Client accounts: a guest can confirm an email with a typed code and is then the same client on every device; no studio, no password, never required | Accepted |
+| [0035](0035-captcha.md) | Captcha: Cloudflare Turnstile on Listen and sign-in, out of sight unless in doubt, no way in without it; our own limits on sign-in email, with engineers' share kept apart | Accepted |
