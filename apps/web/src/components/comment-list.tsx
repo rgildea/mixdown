@@ -1,9 +1,11 @@
 import "client-only";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { Button, Card, cx, ErrorText, Switch } from "@/components/ui";
+import { ExportComments } from "@/components/export-comments";
 import { CommentItem, focusIfLost, type CommentLoop } from "@/components/comment-item";
 import type { Avatar } from "@/lib/avatar-rules";
 import type { NewMix } from "@/lib/new-mix-rules";
+import { exportGroups } from "@/lib/marker-rules";
 import { changeComment, resolveAllComments } from "@/app/comment-actions";
 import {
   commentActions,
@@ -39,6 +41,7 @@ type Version = ViewVersion & { name: string };
  * next comment, else the previous one, else the Comments heading (#687).
  * Replies (#266) show open under their comment in every view; the views and counts list threads. The studio gets
  * Resolve all on the version in the player once it has two or more open comments.
+ * The studio's Export… (#430) saves the comments on show, as markers for a DAW or a text list.
  * Back to a new mix (#927), a client finds the comments the studio answered above This version's, under their own version,
  * until they resolve them or review the new mix. The counts don't change: they still belong to the earlier version.
  */
@@ -50,6 +53,7 @@ export function CommentList({
   currentId,
   viewer,
   trackId,
+  trackTitle,
   commenterName,
   showResolved,
   onShowResolved,
@@ -70,6 +74,8 @@ export function CommentList({
   currentId: string;
   viewer: { id: string | null; moderator: boolean; closed: boolean };
   trackId: string;
+  /** Names the exported file (#430). */
+  trackTitle: string;
   /** The name a reply posts under (#266); "" while a client hasn't given one. */
   commenterName: string;
   showResolved: boolean;
@@ -236,6 +242,8 @@ export function CommentList({
   const hasResolved = view !== "open" && pool.some((c) => c.resolved_at !== null);
   const hiddenCount = view === "open" || showResolved ? 0 : pool.filter((c) => c.resolved_at !== null).length;
 
+  const exported = viewer.moderator ? exportGroups(byVersion, versions, view, playerVersionId, showResolved) : [];
+
   let body: React.ReactNode;
   if (everything.length === 0) {
     body = <p className="text-sm text-subtle">No comments yet.</p>;
@@ -355,9 +363,14 @@ export function CommentList({
   return (
     <Card aria-label="Comments" id="comments" className={cx("scroll-mt-4", className)}>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 ref={headingRef} tabIndex={-1} className="text-heading font-semibold">
-          Comments
-        </h2>
+        <div className="flex grow items-center justify-between gap-3">
+          <h2 ref={headingRef} tabIndex={-1} className="text-heading font-semibold">
+            Comments
+          </h2>
+          {exported.length > 0 && (
+            <ExportComments title={trackTitle} groups={exported} replies={replies} tagVersion={view !== "version"} />
+          )}
+        </div>
         {switchable && (
           // Show resolved goes with the views, after them, at both widths (#700, S15). The pane is too narrow for both on
           // one line, so it wraps to the right under them, above the list.

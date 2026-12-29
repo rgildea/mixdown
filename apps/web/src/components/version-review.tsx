@@ -1141,6 +1141,7 @@ export function VersionReview({
         currentId={currentVersionId}
         viewer={viewer}
         trackId={trackId}
+        trackTitle={nowPlaying.title}
         commenterName={commenter.name}
         showResolved={showResolved}
         onShowResolved={setShowResolved}
