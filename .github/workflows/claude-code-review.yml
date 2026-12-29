@@ -30,7 +30,10 @@ jobs:
       issues: read
       id-token: write # OIDC exchange for the Claude GitHub App token
     outputs:
-      result: ${{ steps.result.outputs.base64 }}
+      # GitHub withholds this whole output if any of it looks like a credential (#1001). review-prompt.md tells the
+      # reviewer what not to write; `finished` lets the comment say so if it happens anyway.
+      result: ${{ steps.claude.outputs.structured_output }}
+      finished: ${{ steps.claude.outputs.structured_output != '' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -105,28 +108,6 @@ jobs:
           # show_full_output: false  -> transcript and tool results never reach the log.
           # display_report: false    -> nothing Claude wrote goes to the step summary.
 
-      # GitHub drops a whole job output when any part of it looks like a credential, and an address such as
-      # `/s/abc?password=...` or `https://user:pass@host` is enough, so a review that quoted one was lost (#1001).
-      # Base64 gets the review past that check, so this step first removes what the check is there for: this job's own
-      # tokens, by value, and anything shaped like a token.
-      - name: Redact and encode the result
-        id: result
-        if: steps.claude.outputs.structured_output != ''
-        env:
-          RESULT: ${{ steps.claude.outputs.structured_output }}
-          CLAUDE_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          JOB_TOKEN: ${{ github.token }}
-        run: |
-          node <<'EOF' >> "$GITHUB_OUTPUT"
-          const { RESULT, CLAUDE_TOKEN, JOB_TOKEN } = process.env;
-          const redacted = RESULT
-            .replaceAll(CLAUDE_TOKEN, "[redacted]")
-            .replaceAll(JOB_TOKEN, "[redacted]")
-            .replace(/\b(gh[pousr]_[\w.-]{20,}|github_pat_\w{20,}|sk-ant-[\w-]{20,})/g, "[redacted]")
-            .replace(/x-access-token:[^@\s"\\]+@/g, "x-access-token:[redacted]@");
-          console.log("base64=" + Buffer.from(redacted).toString("base64"));
-          EOF
-
   post:
     # Runs even when the review failed/was cut short, so the comment never goes stale or
     # silently keeps an old "no findings". Not when it was skipped (draft/fork) or cancelled by a newer push.
@@ -143,6 +124,7 @@ jobs:
         env:
           RESULT: ${{ needs.review.outputs.result }}
           REVIEW_JOB: ${{ needs.review.result }}
+          FINISHED: ${{ needs.review.outputs.finished }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         with:
@@ -153,17 +135,29 @@ jobs:
             const sha = process.env.HEAD_SHA;
             const blob = (file, line) =>
               `https://github.com/${owner}/${repo}/blob/${sha}/${file}` + (line ? `#L${line}` : "");
-            // Already redacted by the review job, before it was encoded. Empty when there was no result.
-            const r = process.env.RESULT ? JSON.parse(Buffer.from(process.env.RESULT, "base64").toString()) : null;
+            // Belt and braces: never publish anything that looks like a token.
+            const redact = (s) => String(s ?? "")
+              .replace(/\b(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-ant-[A-Za-z0-9_-]{20,})/g, "[redacted]")
+              .replace(/x-access-token:[^@\s]+@/g, "x-access-token:[redacted]@");
+
+            let r = null;
+            try { r = JSON.parse(process.env.RESULT || "null"); } catch { r = null; }
 
             const lines = [MARKER, "## Claude review", ""];
-            if (!r) {
+            if (!r && process.env.FINISHED === "true") {
+              lines.push(
+                `**Review withheld by GitHub** for ${sha.slice(0, 7)}. The review finished, but GitHub took part of its ` +
+                "text for a credential and dropped all of it. This is not the same as no findings. What the reviewer " +
+                "must not write: `.github/review-prompt.md`, \"Text GitHub withholds\".",
+                "",
+              );
+            } else if (!r) {
               lines.push(
                 `**Review did not complete** for ${sha.slice(0, 7)} (review job: ${process.env.REVIEW_JOB}). ` +
                 `No result is not the same as no findings. See the [run](${process.env.RUN_URL}).`,
                 "",
-                "Expected if this PR changes `.github/workflows/claude-code-review.yml`: the Claude GitHub App " +
-                "only runs workflows identical to the default branch's. If it doesn't, the run's log says why.",
+                "Expected when this PR changes `.github/workflows/claude-code-review.yml`: the Claude GitHub App " +
+                "only runs workflows identical to the default branch's.",
                 "",
               );
             } else {
@@ -192,7 +186,7 @@ jobs:
               );
             }
             lines.push(`<sub>Updated on every push · [run](${process.env.RUN_URL}) · instructions: \`.github/review-prompt.md\`</sub>`);
-            const body = lines.join("\n").slice(0, 65000);
+            const body = redact(lines.join("\n")).slice(0, 65000);
 
             const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number });
             const mine = comments.find((c) => c.user?.login === "github-actions[bot]" && c.body?.includes(MARKER));

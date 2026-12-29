@@ -74,6 +74,19 @@ is one. Don't @-mention anyone.
 Write `#N` only for a real issue or PR number: GitHub links every `#N` to that issue. Name a finding,
 including one from the previous review, by its title or as "finding 1", never as "#1".
 
+## Text GitHub withholds
+
+GitHub drops your whole review if any part of it looks like a credential, even a made-up one or a quoted line of code
+(#1001). So nowhere in the result, `checked` included, write:
+
+- `password` or `pwd`, in any case, with an equals sign straight after it: not in an address, not in quoted code. Say
+  "the `password` query parameter".
+- An address with a user name and password before the host, such as a database connection string. Name the variable or
+  the file and line that holds it.
+- An `Authorization` header with its value, or a JWT. Say "the bearer token".
+
+This limits the wording only. Still report the finding: give the file and line, and describe the code in words.
+
 ## Honesty
 
 `checked` lists what you actually examined (files, policies, tests). `not_checked` lists what you

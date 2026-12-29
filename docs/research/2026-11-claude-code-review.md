@@ -175,9 +175,7 @@ From `action.yml` (inputs) and `docs/`:
    (severity, confidence, file/line, detail, fix, new vs still open, resolved, checked, not checked).
 2. `post` job (only `pull-requests: write`, no checkout, no model): renders the result and creates or
    edits one comment marked `<!-- mixdown-claude-review -->`. If the review failed or hit a limit it
-   says **"Review did not complete"**, never "no findings". Tokens are redacted as a backstop: since #1001 in the
-   `review` job, which then passes the result on in base64, because GitHub drops a job output that quotes an address
-   with a password in it.
+   says **"Review did not complete"**, never "no findings". It redacts token-shaped strings as a backstop.
 3. Concurrency group per PR with `cancel-in-progress`; drafts and fork PRs skipped.
 
 Trade-offs: more findings means some false positives; the `confidence` field and the severity
