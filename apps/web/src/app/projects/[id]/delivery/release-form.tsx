@@ -8,6 +8,7 @@ import { releaseDelivery } from "@/app/delivery-actions";
 import {
   deliveryReason,
   unapprovedWarning,
+  type DeliveryReason,
   type DeliveryVersion,
   type Payment,
   type TrackApproval,
@@ -18,22 +19,36 @@ import { BusyActions } from "@/components/busy-block";
 import { FileHashes } from "@/components/file-hashes";
 import { FileName } from "@/components/file-name";
 import { fileInfoLine } from "@/lib/file-info-rules";
+import { playedVersionLine } from "@/lib/play-rules";
 import { formatBytes } from "@/lib/upload-rules";
 import type { ClientAccess } from "@/lib/access-rules";
 import { ExtraFiles, useExtrasUploading, type ListedFile } from "./extra-files";
+
+/** A version on the release form, with who played it (playedLine, #988): null before the project is first shared. */
+type ReleaseVersion = DeliveryVersion & { played: string | null };
 
 /** A track on the release form: its versions (newest first), the default pick and what the review status says. */
 export type ReleaseTrack = {
   id: string;
   number: string;
   title: string;
-  versions: DeliveryVersion[];
+  versions: ReleaseVersion[];
   defaultId: string;
   approval: TrackApproval;
 };
 
+/**
+ * Who played the pick (#988). The client reviewed the approved version, not its delivery render, so a render's line is
+ * about that one.
+ */
+function playedOf(t: ReleaseTrack, picked: ReleaseVersion, reason: DeliveryReason): string | null {
+  if (reason.kind !== "render") return picked.played;
+  const approved = t.versions.find((v) => v.version_number === reason.forVersion);
+  return approved?.played ? playedVersionLine(reason.forVersion, approved.played) : null;
+}
+
 // The release form (#103, mockup B): Tracks (the version that goes out, picked per track, with its file name, size,
-// file details (#946) and why it's the default, the SHA-256s behind Details (#700); an unapproved track warns, never blocks), Extra files (#358; Release
+// file details (#946), who played it (#988) and why it's the default, the SHA-256s behind Details (#700); an unapproved track warns, never blocks), Extra files (#358; Release
 // waits until every one has finished uploading), then Payment. It starts on Require payment when the studio said Yes to
 // "Get paid before files go out?" at Share (#928). Otherwise neither choice is picked and Release stays disabled until
 // the studio picks one (ADR 0025: free is chosen, never a default).
@@ -110,6 +125,7 @@ export function ReleaseForm({
           {tracks.map((t) => {
             const v = t.versions.find((x) => x.id === picked[t.id]) ?? t.versions[0];
             const reason = deliveryReason(t.versions, v, t.approval);
+            const played = playedOf(t, v, reason);
             const selectId = `${paymentId}-v-${t.id}`;
             return (
               <li key={t.id} className="flex flex-col gap-2 border-b border-line py-3.5 last:border-b-0" data-testid="release-track">
@@ -143,6 +159,7 @@ export function ReleaseForm({
                   <span className="font-mono" data-testid="file-info">
                     {fileInfoLine(v)}
                   </span>
+                  {played && <span data-testid="release-played">{played}</span>}
                 </div>
                 {reason.kind === "unapproved" && (
                   <p className="ml-10 rounded-control border border-accent-line bg-accent-surface px-3 py-2 text-sm text-foreground" data-testid="unapproved-warning">

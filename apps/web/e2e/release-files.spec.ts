@@ -254,6 +254,44 @@ test("file details follow the picked version and stay on the delivery (#946)", a
   await expect(delivered.nth(1).getByTestId("file-info")).toHaveText("WAV");
 });
 
+test("who played the picked version, or for a delivery render the approved one (#988)", async ({ page }) => {
+  const { a, projectId, trackA } = await setUp(page);
+  await page.goto(`/projects/${projectId}/delivery`);
+  const tracks = page.getByTestId("release-track");
+  const played = tracks.nth(0).getByTestId("release-played");
+  await expect(tracks).toHaveCount(2);
+  // Never shared: nobody could have played it.
+  await expect(page.getByTestId("release-played")).toHaveCount(0);
+
+  // Shared; J.M. played v1, the approved one, and nothing else. v3 is a delivery render of it.
+  await adminAddVersion(DEV, trackA, 3);
+  const client = crypto.randomUUID();
+  adminSql(`
+    insert into public.share_links (project_id, token, created_by)
+      select id, 'e2e988_${client}', created_by from public.projects where id = '${projectId}';
+    insert into auth.users (id, is_anonymous, raw_user_meta_data) values ('${client}', true, '{"display_name": "J.M."}');
+    update public.versions set duration_ms = 6000 where track_id = '${trackA}';
+    insert into public.version_plays (version_id, user_id, heard_ms)
+      select id, '${client}', 6000 from public.versions where track_id = '${trackA}' and version_number = 1;
+    update public.versions set delivers_for_version_id = (select id from public.versions where track_id = '${trackA}' and version_number = 1)
+      where track_id = '${trackA}' and version_number = 3;`);
+  await page.reload();
+  const pick = tracks.nth(0).getByRole("combobox", { name: a });
+  const id = (n: number) => adminSql(`select id from public.versions where track_id = '${trackA}' and version_number = ${n}`);
+  await expect(pick).toHaveValue(id(3));
+  await expect(played).toHaveText("v1 played by J.M.");
+  await pick.selectOption(id(1));
+  await expect(played).toHaveText("Played by J.M.");
+  await pick.selectOption(id(2));
+  await expect(played).toHaveText("Not played");
+  await expect(tracks.nth(1).getByTestId("release-played")).toHaveText("Not played");
+
+  // It informs, never blocks.
+  await page.getByRole("radio", { name: /Free download/ }).check();
+  await page.getByRole("button", { name: "Release files" }).click();
+  await expect(page.getByRole("region", { name: "Released" }).getByTestId("download-file")).toHaveCount(2);
+});
+
 test("tamper: another studio can't release a project's files through the Server Action", async ({ page, browser }) => {
   const { projectId, trackA, trackB } = await setUp(page);
   await page.goto(`/projects/${projectId}/delivery`);
