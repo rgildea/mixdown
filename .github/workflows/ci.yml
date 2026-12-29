@@ -244,17 +244,6 @@ jobs:
       - name: npm ci
         run: npm ci
 
-      - name: TEMPORARY hold 55322 with a closed connection (#991)
-        if: needs.changes.outputs.stack == 'true'
-        run: |
-          python3 - <<'PY'
-          import socket
-          s = socket.socket(); s.bind(("127.0.0.2", 44300)); s.listen()
-          c = socket.socket(); c.bind(("127.0.0.1", 55322)); c.connect(("127.0.0.2", 44300))
-          a, _ = s.accept(); c.close(); a.close()
-          PY
-          sudo ss -tan '( sport >= :55320 and sport <= :55349 )'
-
       # The stack takes ~65 s, mostly pulling Supabase's images (caching them was measured slower: restoring and loading
       # the 1.8 GB tarball took ~60 s, plus ~70 s to save it on every cache miss, PR #126). It needs node_modules (the
       # Supabase CLI and the seed scripts), so it starts right after `npm ci` and runs in the background while check and
