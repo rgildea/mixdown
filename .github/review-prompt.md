@@ -84,6 +84,9 @@ GitHub drops your whole review if any part of it looks like a credential, even a
 - An address with a user name and password before the host, such as a database connection string. Name the variable or
   the file and line that holds it.
 - An `Authorization` header with its value, or a JWT. Say "the bearer token".
+- Any other key or token, real or made up (GitHub, npm, NuGet, Azure). Name its kind, and the file and line.
+
+GitHub's own list: https://docs.github.com/en/actions/reference/security/secrets, "Automatically redacted secrets".
 
 This limits the wording only. Still report the finding: give the file and line, and describe the code in words.
 
