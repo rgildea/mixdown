@@ -23,7 +23,9 @@ import { ButtonLink } from "@/components/ui";
 import { ArchivedBanner } from "./archive-project";
 import { ProjectMenu } from "./project-menu";
 import { ShareButton } from "./share-panel";
-import { getProjectLink, shareDetails } from "@/lib/project-dialogs";
+import { getProjectLink } from "@/lib/project-dialogs";
+import { shareDetails } from "@/lib/share-details-rules";
+import { siteUrl } from "@/lib/site-url";
 import { getReviewStatus } from "@/lib/reviews";
 import { getProjectPlays } from "@/lib/plays";
 import { playedDetail, playedLine } from "@/lib/play-rules";
@@ -456,7 +458,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
                 {/* An empty project has nothing to share (#534, review finding S10), unless a link is out already. */}
                 {(tracks.length > 0 || link !== null) && (
                 <ShareButton
-                  {...shareDetails({ project, clientName, link: projectLink, delivery })}
+                  {...shareDetails({ project, clientName, link: projectLink, baseUrl: siteUrl(), delivery })}
                   openOnLoad={share !== undefined}
                   primary={amber === "share"}
                 />

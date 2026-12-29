@@ -1,9 +1,9 @@
 import "server-only";
 import type { DeleteCounts } from "@/app/projects/[id]/delete-project";
 import type { ShareDetails } from "@/app/projects/[id]/share-panel";
-import { isClientAccess } from "@/lib/access-rules";
 import { isClosed } from "@/lib/link-rules";
 import { sortTracks } from "@/lib/project-rules";
+import { shareDetails, versionEmailList } from "@/lib/share-details-rules";
 import { siteUrl } from "@/lib/site-url";
 import { createClient } from "@/lib/supabase/server";
 
@@ -43,58 +43,11 @@ export async function getProjectLink(projectId: string) {
         .order("notify_since")
     : { data: [], error: null };
   if (emailError) throw emailError;
-  // One line per address: a client who opted in on two devices holds it on two grants (oldest first, so it keeps the
-  // first date). Remove clears it on both.
-  const seen = new Set<string>();
-  const versionEmails = (emailRows ?? []).flatMap((r) => {
-    if (!r.notify_email || !r.notify_since || seen.has(r.notify_email.toLowerCase())) return [];
-    seen.add(r.notify_email.toLowerCase());
-    return [{ userId: r.user_id, email: r.notify_email, since: r.notify_since }];
-  });
   return {
     link,
     closed: isClosed(link?.expires_at ?? null, new Date()),
     revokedAt: lastRevoked?.revoked_at ?? null,
-    versionEmails,
-  };
-}
-
-/** The Share dialog's details from rows already read: the project, its link and its active delivery. */
-export function shareDetails({
-  project,
-  clientName,
-  link: { link, closed, revokedAt, versionEmails },
-  delivery,
-}: {
-  project: { id: string; title: string; client_access: string; payment_required: boolean; first_shared_at: string | null };
-  clientName: string | null;
-  link: Awaited<ReturnType<typeof getProjectLink>>;
-  delivery: { payment: string; paid_at: string | null } | null;
-}): ShareDetails {
-  return {
-    projectId: project.id,
-    projectTitle: project.title,
-    clientName,
-    // Built from the environment, not request headers, so no proxy header can change the domain (ADR 0005).
-    // On a Vercel preview it points at that deployment (#108), which is behind Deployment Protection:
-    // send clients links copied on production.
-    url: link ? `${siteUrl()}/s/${link.token}` : null,
-    linkId: link?.id ?? null,
-    message: link?.client_message ?? null,
-    clientsCanComment: link?.clients_can_comment ?? true,
-    // The closing date (#608): a passed one means the link is closed, as the database decides it.
-    closesAt: link?.expires_at ?? null,
-    passwordOn: Boolean(link?.password_set_at),
-    closed,
-    revokedAt,
-    filesReleased: delivery !== null,
-    versionEmails,
-    // What clients get before release (#427): asked on the first share, editable on the live link.
-    access: {
-      paid: project.first_shared_at ? project.payment_required : null,
-      access: isClientAccess(project.client_access) ? project.client_access : "listen",
-    },
-    unpaidDelivery: delivery?.payment === "required" && delivery.paid_at === null,
+    versionEmails: versionEmailList(emailRows ?? []),
   };
 }
 
@@ -121,6 +74,7 @@ export async function getShareDetails(workspaceId: string, projectId: string): P
     project: project.data,
     clientName: project.data.project_studio_notes[0]?.client_name ?? null,
     link,
+    baseUrl: siteUrl(),
     delivery: project.data.deliveries[0] ?? null,
   });
 }

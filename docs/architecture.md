@@ -107,7 +107,7 @@ There are no other studio or client pages: the old `/songs/*` and `/listen/*` ad
   Each refreshes the page, so the heading's track number and Record client review follow a reorder; the track sheet
   shows the dropped order while it saves (`useOptimistic`). Delete project returns to Projects instead (#397).
   A row's ⋯ menu on the Projects page opens the same dialogs (#615, `app/projects/project-row-menu.tsx`). What Share and
-  Delete show is read by `lib/project-dialogs.ts` for one project, named in the URL (`/projects?share=<id>`,
+  Delete show is read by `lib/project-dialogs.ts` (and mapped in `lib/share-details-rules.ts`) for one project, named in the URL (`/projects?share=<id>`,
   `?delete=<id>`), so a save re-renders the open dialog too.
 - **Review:** the `submitReview` Server Action (`app/review-actions.ts`) → `submit_review()` validates and saves
   in one transaction → `refresh()`, so every status on the page re-renders from the server (ADR
