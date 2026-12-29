@@ -28,7 +28,7 @@ import { zipProgressLine, zipStoppedLine } from "@/lib/zip-rules";
  * #603 (mockup A, picked by RG 2026-12-09): on an album the tracks are already in the track list, so each track's
  * Download moves there (`FileDownload` in its FILE column) and this card keeps its heading, Download all and the extra
  * files only (`tracksInSheet`); the checksum line goes under the track list. A single has no track list: its file stays
- * here.
+ * here. On a phone, with no Download all, a line links down to the track list (#929).
  * #946: a track's file details are under its file name. An album's rows leave them to the Stats panel.
  * #728: while it waits for payment, a client presses I've paid once; then the card says the studio was told.
  */
@@ -109,6 +109,11 @@ export function DeliveryFiles({
           {!locked && <DownloadAllButton state={all.state} total={files.totalBytes} onStart={all.start} onCancel={all.cancel} />}
         </div>
         {!locked && <DownloadAllLine state={all.state} tracksInSheet={tracksInSheet} />}
+        {!locked && tracksInSheet && (
+          <a href="#tracks" className="self-start text-sm text-accent-text underline decoration-accent-line underline-offset-4 hover:decoration-accent-text sm:hidden">
+            Download each track from its row below
+          </a>
+        )}
         {locked && <PaymentClaim deliveryId={files.deliveryId} claimedAt={files.claimedAt} who={who} canClaim={canClaim} />}
       </div>
       <ol>

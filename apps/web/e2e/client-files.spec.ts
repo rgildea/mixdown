@@ -58,6 +58,8 @@ test("a client sees nothing before release, downloads a released file, and sees 
   await expect(files(client)).toContainText("1 track,");
   // What the file is, read from its header at upload (#946).
   await expect(files(client).getByTestId("file-info")).toHaveText("WAV · 44.1 kHz · 16-bit · Stereo");
+  // A single's Download is in the card: no line pointing to rows (#929).
+  await expect(files(client).getByText("from its row below")).toHaveCount(0);
   // The card leads the page: above the player, outside its pane.
   const cardBox = (await files(client).boundingBox())!;
   const mixBox = (await client.getByRole("region", { name: "Mix" }).boundingBox())!;
@@ -146,6 +148,14 @@ test("on an album, each track downloads from its row in the track list, once (#6
   expect(file.suggestedFilename()).toBe(CLIENT_MIX.name);
   expect((await readFile((await file.path())!)).equals(CLIENT_MIX.buffer)).toBe(true); // byte for byte
   await expect.poll(() => downloads(projectId)).toBe("1");
+
+  // A phone has no Download all, so the card links down to the rows (#929); a computer doesn't need the line.
+  const toRows = files(client).getByRole("link", { name: "Download each track from its row below" });
+  await expect(toRows).toBeHidden();
+  await client.setViewportSize({ width: 390, height: 844 });
+  await expect(sheet).not.toBeInViewport();
+  await toRows.click();
+  await expect(row.getByRole("button", { name: `Download ${CLIENT_MIX.name}` })).toBeInViewport();
   await ctx.close();
 });
 
