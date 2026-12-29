@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useImperativeHandle, useRef, type ComponentProps } from "react";
+import { useImperativeHandle, useLayoutEffect, useRef, type ComponentProps } from "react";
 import { cx } from "./cx";
 
 /**
@@ -19,20 +19,24 @@ export function Input({
 }: ComponentProps<"input"> & { busy?: boolean }) {
   const input = useRef<HTMLInputElement>(null);
   useImperativeHandle(ref, () => input.current!);
-  // The browser's own event: React's onBeforeInput misses deleting.
-  useEffect(() => {
+  // Puts the text back after each change. Cancelling `beforeinput` isn't enough: a keyboard that composes words, as
+  // Android's do, can't be cancelled. After every render, as the app may set a new value while it's busy.
+  useLayoutEffect(() => {
     const el = input.current;
     if (!busy || !el) return;
-    const ignore = (e: Event) => e.preventDefault();
-    el.addEventListener("beforeinput", ignore);
-    return () => el.removeEventListener("beforeinput", ignore);
-  }, [busy]);
+    const { value } = el;
+    const putBack = () => {
+      el.value = value;
+    };
+    el.addEventListener("input", putBack);
+    return () => el.removeEventListener("input", putBack);
+  });
   return (
     <input
       ref={input}
       readOnly={readOnly}
       aria-busy={busy || undefined}
-      // A password manager may still fill it. A no-op, not undefined: React warns about `value` with no onChange.
+      // A no-op, not undefined: React warns about `value` with no onChange.
       onChange={busy ? () => {} : onChange}
       className={cx(
         "h-control rounded-control border border-line-active px-3 placeholder:text-subtle",

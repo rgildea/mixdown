@@ -90,6 +90,10 @@ test("the studio adds a password; a client already in types it; the raw API can'
   await client.keyboard.press("End");
   await client.keyboard.press("Backspace");
   await client.keyboard.type("-more");
+  // A word composed by the keyboard, as on Android: the browser doesn't let a page cancel that.
+  const cdp = await ctx.newCDPSession(client);
+  await cdp.send("Input.imeSetComposition", { text: "mor", selectionStart: 3, selectionEnd: 3 });
+  await cdp.send("Input.insertText", { text: "more" });
   await expect(client.getByLabel("Password")).toHaveValue("paper-lanterns");
   answer();
   await expect(client.getByText(/^That isn't the password\. Check it with/)).toBeVisible();
