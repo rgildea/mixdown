@@ -10,25 +10,25 @@ import { useRefocusOnError } from "@/components/use-refocus-on-error";
 
 export type DeleteProjectHandle = { open: () => void };
 
+/** What Delete project… counts (#199), and the active delivery it withdraws first (#934), or null. */
+export type DeleteCounts = {
+  deliveryId: string | null;
+  trackTitles: string[];
+  versionCount: number;
+  commentCount: number;
+  activeLinkCount: number;
+};
+
 /**
  * "Delete project…" (ADR 0017, #199): the track delete's dialog (ADR 0016, #25) for a whole project, opened from the
- * project's ⋯ menu (#462). It counts what goes and needs the title typed; on a phone it's a bottom sheet. While files are
+ * project's ⋯ menu (#462) or its row's on the Projects page (#615). It counts what goes and needs the title typed; on a phone it's a bottom sheet. While files are
  * released it lists the delivery, which the same confirm withdraws first (#934). A Server Action (`deleteProject`); the
  * server decides who may.
  */
 export const DeleteProjectDialog = forwardRef<
   DeleteProjectHandle,
-  {
-    projectId: string;
-    title: string;
-    /** The active delivery, or null. */
-    deliveryId: string | null;
-    trackTitles: string[];
-    versionCount: number;
-    commentCount: number;
-    activeLinkCount: number;
-  }
->(function DeleteProjectDialog({ projectId, title, deliveryId, trackTitles, versionCount, commentCount, activeLinkCount }, ref) {
+  DeleteCounts & { projectId: string; title: string; onClose?: () => void }
+>(function DeleteProjectDialog({ projectId, title, deliveryId, trackTitles, versionCount, commentCount, activeLinkCount, onClose }, ref) {
   const router = useRouter();
   const dialogRef = useRef<DialogHandle>(null);
   const [typed, setTyped] = useState("");
@@ -70,6 +70,7 @@ export const DeleteProjectDialog = forwardRef<
       ref={dialogRef}
       aria-labelledby={ids.title}
       busy={pending}
+      onClose={onClose}
       className="w-[480px]"
     >
       <form

@@ -29,9 +29,9 @@ function useArchive(projectId: string, onDone?: () => void) {
 
 export type ArchiveProjectHandle = { open: () => void };
 
-/** "Archive project…" from the project's ⋯ menu (#462): the confirm dialog's layout, both buttons secondary. */
-export const ArchiveProjectDialog = forwardRef<ArchiveProjectHandle, { projectId: string; title: string }>(
-  function ArchiveProjectDialog({ projectId, title }, ref) {
+/** "Archive project…" from the project's ⋯ menu (#462), or its row's on the Projects page (#615): the confirm dialog's layout, both buttons secondary. */
+export const ArchiveProjectDialog = forwardRef<ArchiveProjectHandle, { projectId: string; title: string; onClose?: () => void }>(
+  function ArchiveProjectDialog({ projectId, title, onClose }, ref) {
     const dialogRef = useRef<DialogHandle>(null);
     const { set, pending, error, clearError } = useArchive(projectId, () => dialogRef.current?.close());
     const titleId = useId();
@@ -48,6 +48,7 @@ export const ArchiveProjectDialog = forwardRef<ArchiveProjectHandle, { projectId
         ref={dialogRef}
         aria-labelledby={titleId}
         busy={pending}
+        onClose={onClose}
         className="w-[460px]"
       >
         <form

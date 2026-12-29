@@ -23,9 +23,7 @@ import { ButtonLink } from "@/components/ui";
 import { ArchivedBanner } from "./archive-project";
 import { ProjectMenu } from "./project-menu";
 import { ShareButton } from "./share-panel";
-import { isClosed } from "@/lib/link-rules";
-import { isClientAccess } from "@/lib/access-rules";
-import { siteUrl } from "@/lib/site-url";
+import { getProjectLink, shareDetails } from "@/lib/project-dialogs";
 import { getReviewStatus } from "@/lib/reviews";
 import { getProjectPlays } from "@/lib/plays";
 import { playedDetail, playedLine } from "@/lib/play-rules";
@@ -85,50 +83,8 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
 
   const tracks = sortTracks(project.tracks);
   const clientName = project.project_studio_notes[0]?.client_name ?? null;
-  // The project's active share link, if any (readable only by studio members, via RLS). #20: one link per project.
-  const { data: link, error: linkError } = await supabase
-    .from("share_links")
-    .select("id, token, created_at, client_message, clients_can_comment, expires_at, password_set_at, share_link_opens (last_opened_at)")
-    .eq("project_id", project.id)
-    .is("revoked_at", null)
-    .maybeSingle();
-  if (linkError) throw linkError;
-  // With no live link, when the last one was revoked: the Share dialog says so above Create link (#619).
-  const { data: lastRevoked, error: revokedError } = link
-    ? { data: null, error: null }
-    : await supabase
-        .from("share_links")
-        .select("revoked_at")
-        .eq("project_id", project.id)
-        .not("revoked_at", "is", null)
-        .order("revoked_at", { ascending: false })
-        .limit(1)
-        .maybeSingle();
-  if (revokedError) throw revokedError;
-  // Clients' new-version email addresses on the live link (#262); revoking it clears them, so only it can hold any.
-  const { data: emailRows, error: emailError } = link
-    ? await supabase
-        .from("project_access")
-        .select("user_id, notify_email, notify_since")
-        .eq("project_id", project.id)
-        .eq("share_link_id", link.id)
-        .not("notify_email", "is", null)
-        .order("notify_since")
-    : { data: [], error: null };
-  if (emailError) throw emailError;
-  // One line per address: a client who opted in on two devices holds it on two grants (oldest first, so it keeps the
-  // first date). Remove clears it on both.
-  const seen = new Set<string>();
-  const versionEmails = (emailRows ?? []).flatMap((r) => {
-    if (!r.notify_email || !r.notify_since || seen.has(r.notify_email.toLowerCase())) return [];
-    seen.add(r.notify_email.toLowerCase());
-    return [{ userId: r.user_id, email: r.notify_email, since: r.notify_since }];
-  });
-  const linkClosed = isClosed(link?.expires_at ?? null, new Date());
-  // Built from the environment, not request headers, so no proxy header can change the domain (ADR 0005).
-  // On a Vercel preview it points at that deployment (#108), which is behind Deployment Protection:
-  // send clients links copied on production.
-  const shareUrl = link ? `${siteUrl()}/s/${link.token}` : null;
+  const projectLink = await getProjectLink(project.id);
+  const { link, closed: linkClosed } = projectLink;
   const comments = (t: (typeof tracks)[number]) => t.comments[0]?.count ?? 0;
 
   // Review status per track (ADR 0020, #93) and the submitted reviews, newest first (#290; the full record is #235).
@@ -500,26 +456,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
                 {/* An empty project has nothing to share (#534, review finding S10), unless a link is out already. */}
                 {(tracks.length > 0 || link !== null) && (
                 <ShareButton
-                  projectId={project.id}
-                  projectTitle={project.title}
-                  clientName={clientName}
-                  url={shareUrl}
-                  linkId={link?.id ?? null}
-                  message={link?.client_message ?? null}
-                  clientsCanComment={link?.clients_can_comment ?? true}
-                  // The closing date (#608): a passed one means the link is closed, as the database decides it.
-                  closesAt={link?.expires_at ?? null}
-                  passwordOn={Boolean(link?.password_set_at)}
-                  closed={linkClosed}
-                  revokedAt={lastRevoked?.revoked_at ?? null}
-                  filesReleased={delivery !== null}
-                  versionEmails={versionEmails}
-                  // What clients get before release (#427): asked on the first share, editable on the live link.
-                  access={{
-                    paid: project.first_shared_at ? project.payment_required : null,
-                    access: isClientAccess(project.client_access) ? project.client_access : "listen",
-                  }}
-                  unpaidDelivery={awaitingPayment}
+                  {...shareDetails({ project, clientName, link: projectLink, delivery })}
                   openOnLoad={share !== undefined}
                   primary={amber === "share"}
                 />
