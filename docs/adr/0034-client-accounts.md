@@ -49,7 +49,7 @@ password. On another device, the same two steps sign them in.**
    shared by clients and engineers, and no setting holds part of it back for engineers' sign-in mail. **The captcha (#23)
    must be live before client accounts are** (RG, 2026-12-29). It covers Listen and the login page too. The captcha makes
    using up the hour slow and costly for a script, not impossible, so sign-in email also gets our own limits, with
-   separate allowances for clients and engineers (ADR 0035, proposed). They are built, and the hosted values checked, in
+   separate allowances for clients and engineers (ADR 0035). They are built, and the hosted values checked, in
    #976, before the first build story (#434).
 
 ### On the page
@@ -137,4 +137,4 @@ password. On another device, the same two steps sign them in.**
 | 2026-12-29 | Accepted by RG as written. The code is tried on real phones with the first build story (#434), not before. PR #975. | A code is the safer choice whatever phones do; phones only decide how smooth typing it feels. |
 | 2026-12-29 | Point 3: the guard recognises the confirming step. Point 8: says plainly that the hourly email limit is shared and can't reserve room for engineers. Point 14: the access that works is kept. PR #975. | Claude review on PR #975. |
 | 2026-12-29 | Point 8 and the build order: the captcha is built before client accounts, not only before the public beta. PR #975. | The Claude review found that the shared email limit can't protect engineers' sign-in; RG chose the captcha first. |
-| 2026-12-29 | Point 8: the captcha covers Listen and the login page too, the hosted values are checked in #976 before #434, and ADR 0035 (proposed) adds our own limits on sign-in email. | Two wording findings from the review of PR #975, and the captcha record for #23. |
+| 2026-12-29 | Point 8: the captcha covers Listen and the login page too, the hosted values are checked in #976 before #434, and ADR 0035 adds our own limits on sign-in email. | Two wording findings from the review of PR #975, and the captcha record for #23. |

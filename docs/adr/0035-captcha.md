@@ -1,6 +1,6 @@
 # 0035. Captcha: Cloudflare Turnstile on Listen and sign-in, and our own limits on sign-in email
 
-- Status: Proposed
+- Status: Accepted (RG, 2026-12-29)
 - Date: 2026-12-29
 - For #23, before client accounts (#434). Amends ADR 0034, point 8.
 
@@ -87,8 +87,8 @@ Why the captcha alone isn't enough is left out here while #976 is open.
   there is nothing to sign in to either. Supabase waits five seconds at most for the hook.
 - Supabase's own hourly limit stays on as a backstop, set above ours.
 - **Accepted risk:** the allowances go by who an email is for, not by who asked for it. Someone who targets one engineer's
-  address could delay that engineer's next sign-in. The captcha makes it slow, other engineers aren't affected, and an
-  engineer who is already signed in stays signed in.
+  address could delay that engineer's next sign-in. The captcha makes it slow, and an engineer
+  who is already signed in stays signed in. Other engineers are affected only if several addresses are targeted at once.
 
 ## What was checked
 **On a local stack** (Supabase Auth 2.198, the captcha on, 2026-12-29):
@@ -116,3 +116,4 @@ Sources, read 2026-12-29: [Turnstile plans](https://developers.cloudflare.com/tu
 | 2026-12-29 | Created. | #23: client accounts need it first (ADR 0034). |
 | 2026-12-29 | Points 10 to 12: how the hook and the counter are protected, whose allowance an email uses, and that other kinds of email are refused. PR #994. | Claude review on PR #994. |
 | 2026-12-29 | Point 11 and Consequences: how large the engineers' share must be, and the risk that stays for a single address. The value is worded to match. PR #994. | Second Claude review on PR #994. |
+| 2026-12-29 | Accepted by RG, both the captcha and the email limits. The accepted risk says when other engineers are affected. PR #994. | The email limits keep clients' codes from using up engineers' sign-in email; the wording is from the third Claude review. |
