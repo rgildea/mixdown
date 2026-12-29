@@ -5,7 +5,7 @@ import { Menu, type MenuItem } from "@/components/ui";
 import { EditDetailsDialog, type EditDetailsHandle } from "./edit-details";
 import { RecordReviewDialog, type RecordReviewHandle, type RecordTrack } from "./record-review";
 import { ArchiveProjectDialog, type ArchiveProjectHandle } from "./archive-project";
-import { DeleteProjectDialog, type DeleteProjectHandle } from "./delete-project";
+import { DeleteProjectDialog, type DeleteCounts, type DeleteProjectHandle } from "./delete-project";
 import { useOpenExtraFiles } from "./extra-files-dialog";
 
 /**
@@ -37,8 +37,7 @@ export function ProjectMenu({
   recordHref: string | null;
   /** Record client review…'s tracks (those with a mix) and the member's own comments on them (#178, #292). */
   record: { tracks: RecordTrack[]; trackIds: string[]; myComments: Record<string, number> };
-  /** What Delete project… counts (#199), and the active delivery it withdraws first (#934). */
-  remove: { deliveryId: string | null; trackTitles: string[]; versionCount: number; commentCount: number; activeLinkCount: number };
+  remove: DeleteCounts;
 }) {
   const editRef = useRef<EditDetailsHandle>(null);
   const recordRef = useRef<RecordReviewHandle>(null);

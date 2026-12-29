@@ -377,9 +377,13 @@ Where a control goes is decided by how often it's used, not by when it was added
   (`StageTag`: Draft and In review neutral, Changes requested `danger`, Approved and Delivered `success`, Waiting for
   payment `accent`) with one `text-xs` line under it: the next step ("Next: …"), or in review "Not opened yet" /
   "Opened 2 h ago" and "2 of 4 approved", then open comments (`accent-text`). UPDATED is when anything last happened,
-  relative ("2 h ago") for a week, then the date; rows sort by it. On a phone only the title cell shows: the title,
-  artist and track count, then the tag and its line, which wraps under the tag when the line is full. Archived projects
-  use the same table with no groups and only the tag. Headers are mono caps `text-xs` `subtle` on a `line` rule; numbers
+  relative ("2 h ago") for a week, then the date; rows sort by it. Each row ends in its ⋯ `Menu` ("Actions for
+  {title}", #615), always shown, with the project page's own dialogs: Edit details…, Share… (once there's a track or a
+  link is out), Approval record (once there's a review), then after the divider Archive project… and Delete project….
+  Share… and Delete project… load what they show when picked, under the page line if that takes a moment. On a phone
+  only the title cell and the ⋯ show: the title, artist and track count, then the tag and its line, which wraps under
+  the tag when the line is full. Archived projects use the same table with no groups, only the tag, and Unarchive in
+  place of the ⋯. Headers are mono caps `text-xs` `subtle` on a `line` rule; numbers
   in mono. Empty: "No projects yet".
 - **Project** (`/projects/[id]`): back "← Projects", the title, then the **stage line** (#229, `stage-line.tsx`): the stage's `Tag`,
   whose turn it is in `foreground` ("Your turn:", "Client's turn.", "Done.") and the next step in `muted`, with a

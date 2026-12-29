@@ -16,6 +16,7 @@ export type ProjectRow = {
   id: string;
   title: string;
   artist: string | null;
+  clientName: string | null;
   tracks: number;
   updated: string;
   stage: Stage;
@@ -26,6 +27,10 @@ export type ProjectRow = {
   approved: string | null;
   /** When a client last opened the live link (#727); null: not yet. */
   openedAt: string | null;
+  /** A link is out, even one past its closing date. */
+  linked: boolean;
+  /** The project has a review, so an approval record (#235). */
+  reviewed: boolean;
   /** Open comments on its tracks' current versions: the studio's fix list (#292, #697). */
   open: number;
 };
@@ -44,6 +49,8 @@ export async function loadProjects(workspaceId: string, archived: boolean): Prom
     .from("projects")
     .select(
       `id, title, artist, payment_required,
+       project_studio_notes (client_name),
+       review_submissions (count),
        share_links!share_links_project_id_fkey (expires_at, share_link_opens (last_opened_at)),
        deliveries!deliveries_project_id_fkey (payment, paid_at, payment_claimed_at),
        tracks!tracks_project_fkey (
@@ -81,6 +88,7 @@ export async function loadProjects(workspaceId: string, archived: boolean): Prom
           id: p.id,
           title: p.title,
           artist: p.artist,
+          clientName: p.project_studio_notes[0]?.client_name ?? null,
           tracks: p.tracks.length,
           updated: r.updated_at,
           stage,
@@ -88,6 +96,8 @@ export async function loadProjects(workspaceId: string, archived: boolean): Prom
           next: rowNextStep({ ...r, stage, turn, paymentRequired: p.payment_required }),
           approved: stage === "review" ? partlyApproved(r) : null,
           openedAt: link?.share_link_opens?.last_opened_at ?? null,
+          linked: link !== null,
+          reviewed: (p.review_submissions[0]?.count ?? 0) > 0,
           open: p.tracks.reduce((n, t) => n + (t.current?.open[0]?.count ?? 0), 0),
         },
       ];
@@ -98,19 +108,23 @@ export async function loadProjects(workspaceId: string, archived: boolean): Prom
 /**
  * The track sheet of projects (#199): on the Projects page grouped by whose turn it is (#229, mockup list A), each row
  * with its stage and, under it, the next step. The archived list has no groups, next steps or open comment
- * counts, only stages: nothing there is waiting on anyone. Its `action` adds a last column (Unarchive). On a phone (#697) the row is the title, then artist and track count, then
+ * counts, only stages: nothing there is waiting on anyone. `action` is each row's last column: the ⋯ menu (#615), or
+ * Unarchive on the archived list. On a phone (#697) the row is the title, then artist and track count, then
  * the stage and its line.
  */
 export function ProjectsTable({
   projects,
   label,
+  grouped = false,
   action,
 }: {
   projects: ProjectRow[];
   label: string;
-  action?: (p: ProjectRow) => ReactNode;
+  /** By whose turn it is, with next steps: the active list. */
+  grouped?: boolean;
+  action: (p: ProjectRow) => ReactNode;
 }) {
-  const row = (p: ProjectRow, nextSteps: boolean) => (
+  const row = (p: ProjectRow) => (
     // A drop target on the Projects page (#329): files dropped on the row become new tracks in that project.
     <ProjectDropRow key={p.id} id={p.id} aria-label={p.title} className="border-t border-line">
       {/* max-w-0: the cell takes the free width but no more, so a long title or artist ends in an ellipsis inside
@@ -135,7 +149,7 @@ export function ProjectsTable({
                 STAGE only, as before #697 (its test ids must be unique per row). */}
             <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 sm:hidden">
               <StageTag stage={p.stage} />
-              {nextSteps && <StageLine row={p} />}
+              {grouped && <StageLine row={p} />}
             </div>
           </div>
         </div>
@@ -145,7 +159,7 @@ export function ProjectsTable({
         <RowUploadStatus id={p.id} title={p.title}>
           <div className="flex flex-col items-start gap-1">
             <StageTag stage={p.stage} />
-            {nextSteps && <StageLine row={p} />}
+            {grouped && <StageLine row={p} />}
           </div>
         </RowUploadStatus>
       </td>
@@ -154,7 +168,7 @@ export function ProjectsTable({
           <RelativeDate iso={p.updated} />
         </ProjectUpdatedCell>
       </td>
-      {action && <td className="px-4 py-2.5 text-right whitespace-nowrap max-sm:pl-0 max-sm:pr-3">{action(p)}</td>}
+      <td className="px-4 py-2.5 text-right whitespace-nowrap max-sm:pl-0 max-sm:pr-3">{action(p)}</td>
     </ProjectDropRow>
   );
   return (
@@ -165,24 +179,22 @@ export function ProjectsTable({
             <th scope="col" className="px-4 py-2 font-normal">PROJECT</th>
             <th scope="col" className="w-60 px-4 py-2 font-normal max-sm:hidden lg:w-85">STAGE</th>
             <th scope="col" className="w-28 px-4 py-2 font-normal max-sm:hidden">UPDATED</th>
-            {action && (
-              <th scope="col" className="w-px px-4 py-2 font-normal max-sm:pl-0 max-sm:pr-3">
-                <span className="sr-only">Actions</span>
-              </th>
-            )}
+            <th scope="col" className="w-px px-4 py-2 font-normal max-sm:pl-0 max-sm:pr-3">
+              <span className="sr-only">Actions</span>
+            </th>
           </tr>
         </thead>
-        {action ? (
-          <tbody>{projects.map((p) => row(p, false))}</tbody>
+        {!grouped ? (
+          <tbody>{projects.map(row)}</tbody>
         ) : (
           groupByTurn(projects).map((g) => (
             <tbody key={g.turn}>
               <tr className="border-t border-line bg-surface-sunken">
-                <th scope="rowgroup" colSpan={3} className={cx("px-4 py-2 text-sm font-medium", g.turn === "studio" ? "text-foreground" : "text-subtle")}>
+                <th scope="rowgroup" colSpan={4} className={cx("px-4 py-2 text-sm font-medium", g.turn === "studio" ? "text-foreground" : "text-subtle")}>
                   {g.label} <span className="ml-1 font-mono text-xs font-normal text-subtle">{g.projects.length}</span>
                 </th>
               </tr>
-              {g.projects.map((p) => row(p, true))}
+              {g.projects.map(row)}
             </tbody>
           ))
         )}

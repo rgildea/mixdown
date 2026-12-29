@@ -1,6 +1,18 @@
 "use client";
 
-import { useCallback, useEffect, useId, useMemo, useRef, useState, useTransition, type ReactNode, type RefObject } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+  useTransition,
+  type ReactNode,
+  type Ref,
+  type RefObject,
+} from "react";
 import { Button, Dialog, cx, ErrorText, Input, Switch, type DialogHandle } from "@/components/ui";
 import { answerPaid, downloadsQuestion, setDownloads, setPreview, type AccessAnswers } from "@/lib/access-rules";
 import {
@@ -54,35 +66,8 @@ type RowSaves = {
   comments: (on: boolean) => Promise<Result>;
 };
 
-// The project's one share link (#20): it covers every track, including ones added later. A Share button in the page
-// header (#462/#463) opens it all in a dialog (a bottom sheet under 640 px). The button shows a share icon until the
-// project is shared and a green dot while a link is live (#542; its name says so too). A link whose closing date has
-// passed (#608, ADR 0028 point 14) isn't live: no dot, and the dialog says it closed.
-//
-// One view (#619, choice B of the #538 flow review): the link on top with Copy link as the one amber action (Create link
-// before there is one, in the same slot, so nothing below moves), then "What clients get before release" (#427) and
-// "This link": a one-line row per setting with its value and an action, opening in place. Before the link every row is
-// a draft sent with Create link; after it each row saves on its own. Revoke link… sits bottom-left, away from Copy, with
-// its own confirm, and leaves a line in the empty slot afterwards.
-export function ShareButton({
-  projectId,
-  projectTitle,
-  clientName,
-  url,
-  linkId,
-  message,
-  clientsCanComment,
-  closesAt,
-  passwordOn,
-  closed,
-  revokedAt,
-  filesReleased,
-  versionEmails,
-  access,
-  unpaidDelivery,
-  openOnLoad,
-  primary = false,
-}: {
+/** What the Share dialog shows, read by `getShareDetails` (lib/project-dialogs.ts). */
+export type ShareDetails = {
   projectId: string;
   projectTitle: string;
   /** The client's name from the studio's notes ("J.M."), or null: "Send it to J.M.", "Message to J.M.". */
@@ -108,11 +93,73 @@ export function ShareButton({
   access: AccessAnswers;
   /** A released delivery waits for payment: downloads before release can't be turned on. */
   unpaidDelivery: boolean;
+};
+
+/**
+ * The project page header's Share button (#462/#463), which opens the Share dialog. It shows a share icon until the
+ * project is shared and a green dot while a link is live (#542; its name says so too). A link whose closing date has
+ * passed (#608, ADR 0028 point 14) isn't live: no dot, and the dialog says it closed.
+ */
+export function ShareButton({
+  openOnLoad,
+  primary = false,
+  ...details
+}: ShareDetails & {
   /** `?share` (the release page's "in Share" link): open the dialog at once. */
   openOnLoad?: boolean;
   /** The header's amber action (#696): the project has tracks and no live link. */
   primary?: boolean;
 }) {
+  const dialogRef = useRef<ShareDialogHandle>(null);
+  const live = details.linkId !== null && !details.closed;
+  useEffect(() => {
+    if (openOnLoad) dialogRef.current?.open();
+  }, [openOnLoad]);
+  return (
+    <>
+      <Button
+        variant={primary ? "primary" : "secondary"}
+        onClick={() => dialogRef.current?.open()}
+        aria-label={live ? "Share, link on" : "Share"}
+        aria-haspopup="dialog"
+      >
+        {live ? <span aria-hidden="true" className="size-2 rounded-full bg-success" data-testid="share-dot" /> : <ShareIcon />}
+        Share
+      </Button>
+      <ShareDialog ref={dialogRef} {...details} />
+    </>
+  );
+}
+
+export type ShareDialogHandle = { open: () => void };
+
+// The project's one share link (#20): it covers every track, including ones added later. One dialog (a bottom sheet
+// under 640 px), opened by the project page's Share button and by the ⋯ menu of a row on the Projects page (#615).
+//
+// One view (#619, choice B of the #538 flow review): the link on top with Copy link as the one amber action (Create link
+// before there is one, in the same slot, so nothing below moves), then "What clients get before release" (#427) and
+// "This link": a one-line row per setting with its value and an action, opening in place. Before the link every row is
+// a draft sent with Create link; after it each row saves on its own. Revoke link… sits bottom-left, away from Copy, with
+// its own confirm, and leaves a line in the empty slot afterwards.
+export function ShareDialog({
+  ref,
+  onClose,
+  projectId,
+  projectTitle,
+  clientName,
+  url,
+  linkId,
+  message,
+  clientsCanComment,
+  closesAt,
+  passwordOn,
+  closed,
+  revokedAt,
+  filesReleased,
+  versionEmails,
+  access,
+  unpaidDelivery,
+}: ShareDetails & { ref: Ref<ShareDialogHandle>; onClose?: () => void }) {
   const dialogRef = useRef<DialogHandle>(null);
   const revokeRef = useRef<DialogHandle>(null);
   const copyRef = useRef<HTMLButtonElement>(null);
@@ -122,7 +169,6 @@ export function ShareButton({
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const hasLink = url !== null && linkId !== null;
-  const live = hasLink && !closed;
   const client = clientName ?? "your client";
   // Before a link exists the answers and the link's settings are a draft, sent with Create link.
   const [draft, setDraft] = useState(access);
@@ -146,17 +192,15 @@ export function ShareButton({
   );
   const rowOpen = openRows.size > 0;
 
-  function open() {
-    setError(null);
-    setCopied(false);
-    setDraft(access);
-    setLinkDraft(NO_DRAFT);
-    dialogRef.current?.showModal();
-  }
-
-  useEffect(() => {
-    if (openOnLoad) dialogRef.current?.showModal();
-  }, [openOnLoad]);
+  useImperativeHandle(ref, () => ({
+    open() {
+      setError(null);
+      setCopied(false);
+      setDraft(access);
+      setLinkDraft(NO_DRAFT);
+      dialogRef.current?.showModal();
+    },
+  }));
 
   // The button that was pressed goes away when the link appears or goes: keep focus in the slot, on its new action.
   const hadLink = useRef(hasLink);
@@ -218,14 +262,11 @@ export function ShareButton({
 
   return (
     <>
-      <Button variant={primary ? "primary" : "secondary"} onClick={open} aria-label={live ? "Share, link on" : "Share"} aria-haspopup="dialog">
-        {live ? <span aria-hidden="true" className="size-2 rounded-full bg-success" data-testid="share-dot" /> : <ShareIcon />}
-        Share
-      </Button>
       <Dialog
         ref={dialogRef}
         aria-labelledby={titleId}
         busy={pending}
+        onClose={onClose}
         className="w-[560px]"
       >
         <div className="flex flex-col gap-4">

@@ -14,6 +14,12 @@ export function pageChangeStarted(type: "push" | "replace" | "traverse") {
 }
 
 /**
+ * Shows the line for a `replace` that a person is waiting on: a dialog that opens once the server has sent what it shows
+ * (#615). Call it inside the transition that navigates.
+ */
+export const showPageLine = () => show?.();
+
+/**
  * The amber line sweeping the window's top edge while the next page loads (#813), hidden for the first 200 ms so a fast
  * page never flashes it. The optimistic value lasts exactly as long as the router's transition: until the next page
  * paints, or a click on the page you're on changes nothing.
