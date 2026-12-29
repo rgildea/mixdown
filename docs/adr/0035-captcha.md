@@ -5,8 +5,8 @@
 - For #23, before client accounts (#434). Amends ADR 0034, point 8.
 
 ## Value and cost
-**What it buys.** A script can no longer open sessions or ask for sign-in links in bulk, so client accounts can go live
-without strangers using up the email that engineers need to sign in.
+**What it buys.** Opening sessions or asking for sign-in links in bulk becomes slow and costly for a script, and clients'
+codes can't use up the email that engineers need to sign in. So client accounts can go live.
 
 **What it costs.** Listen and the login page depend on one more service. If Cloudflare's check is blocked or down,
 nobody new can open a link until it works again or RG switches it off. A client's browser also sends Cloudflare details
@@ -58,8 +58,9 @@ what to do. Sign-in email also gets our own limits, because a captcha alone does
     secrets, named in `.env.example` without their values.
 11. **Clients and engineers get separate allowances,** and each address and each guest has a small one of its own. An
     account with a studio counts as an engineer, everyone else as a client. An invited engineer has a studio before the
-    invite is sent, so the invite uses the engineers' allowance. Clients can then never use up the emails engineers sign
-    in with, which no Supabase setting offers. #976 picks the numbers.
+    invite is sent, so the invite uses the engineers' allowance. Clients' emails can then never use up the
+    engineers' share, which no Supabase setting offers. #976 picks the numbers, with the engineers' share large enough
+    that one address at its limit can't use it up for the others.
 12. **Only the kinds of email the app uses are sent; every other kind is refused and logged.** Today that is the sign-in
     link, which is also the invite. #434 adds the two code emails: registering, and signing in on another device. Until
     then only engineers get sign-in email, so #976 fixes today's weakness by itself.
@@ -85,6 +86,9 @@ Why the captcha alone isn't enough is left out here while #976 is open.
   Supabase, so their templates live in the repo instead of the dashboard. If our app is down no sign-in email goes out, but then
   there is nothing to sign in to either. Supabase waits five seconds at most for the hook.
 - Supabase's own hourly limit stays on as a backstop, set above ours.
+- **Accepted risk:** the allowances go by who an email is for, not by who asked for it. Someone who targets one engineer's
+  address could delay that engineer's next sign-in. The captcha makes it slow, other engineers aren't affected, and an
+  engineer who is already signed in stays signed in.
 
 ## What was checked
 **On a local stack** (Supabase Auth 2.198, the captcha on, 2026-12-29):
@@ -111,3 +115,4 @@ Sources, read 2026-12-29: [Turnstile plans](https://developers.cloudflare.com/tu
 |---|---|---|
 | 2026-12-29 | Created. | #23: client accounts need it first (ADR 0034). |
 | 2026-12-29 | Points 10 to 12: how the hook and the counter are protected, whose allowance an email uses, and that other kinds of email are refused. PR #994. | Claude review on PR #994. |
+| 2026-12-29 | Point 11 and Consequences: how large the engineers' share must be, and the risk that stays for a single address. The value is worded to match. PR #994. | Second Claude review on PR #994. |
