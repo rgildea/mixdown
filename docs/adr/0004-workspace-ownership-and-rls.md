@@ -1,6 +1,6 @@
 # 0004. Workspaces own the data; RLS enforces membership; signups are invite-only
 
-- Status: Accepted
+- Status: Accepted (amended 2026-12-29: client accounts, ADR 0034)
 - Date: 2026-11-19
 - Decided by: Ryan (reviewed; original draft was per-user ownership with open signups)
 
@@ -61,9 +61,10 @@ mix_versions      (id, song_id → songs, version_number, object_key, original_f
   their own password (found by the PR #50 review and confirmed live). `/signup` can't touch an existing
   account ("User already registered"). The login form never creates accounts (`shouldCreateUser: false`).
   Approvers (ADR 0015) are guests with a personal link, not accounts, so they don't touch the allowlist.
-- **Anonymous users never become permanent accounts or get an auth email address** (`auth.users.email`). Approver
-  contact emails live in `approver_links` (ADR 0015), not on the user. A future "client accounts" feature
-  needs its own ADR. Permanent users can't change their email to an uninvited address.
+- **An anonymous user can become a permanent account in one way only: a client account (ADR 0034).** They type back a
+  code sent to the address, and get no workspace and no password. The guard refuses every other way. Until #434 ships
+  it refuses this one too. So "invite-only" is about engineers, and an engineer is someone with a row in
+  `workspace_members`, not anyone who isn't anonymous. Permanent users can't change their email to an uninvited address.
 - **The UI is not a security boundary.** Anyone can call the Supabase Auth API with the public anon key,
   including password signup, even though Mixdown only uses magic links. Every rule lives in the database.
 - No service-role key in Week 1.
@@ -83,7 +84,8 @@ mix_versions      (id, song_id → songs, version_number, object_key, original_f
 - Hosted rollout order matters: apply the migration **before** switching signups/anonymous on.
 - Refused signups surface from GoTrue as a generic 500 ("Database error saving new user"). The login
   form shows the same "check your email" message regardless, but the raw API (and email timing) still
-  reveals which emails have accounts, as it did before. Accepted: the user list is small and not secret.
+  reveals which emails have accounts, as it did before. Accepted: the user list is small and not secret. ADR 0034
+  accepts the same for clients' addresses.
 - Abuse of anonymous sign-ins (bots creating throwaway users) is rate-limited per IP; captcha is Later #23.
 - `created_by` records who uploaded or created what, for future team features and audit.
 - Every new table must have RLS and policies in the same migration that creates it.
@@ -104,3 +106,4 @@ mix_versions      (id, song_id → songs, version_number, object_key, original_f
 | 2026-12-03 | **`share_link_active(token)`** (anon, definer, stable): true for a link that exists and is neither revoked nor expired. | A revoked or expired link's landing page offered Listen and said "no longer active" only after the tap (#380). The token is the secret, so its holder learns nothing new. PR for #380. |
 | 2026-12-10 | `share_link_active(token)` became **`share_link_state(token)`** (#608, ADR 0028 point 4): `live` or `closed` with the closing date, no row for an unknown or revoked token. Still anon, definer, stable, nothing else about the link. | The landing needs to tell a closed link from a revoked one ("This link closed on {date}"). |
 | 2026-12-18 | **`share_link_project(token)`** (anon, definer, stable): the title and artist behind a live link without a password; nothing for an unknown, revoked, closed or password link. | The landing said who shared but not what, so a client with two links couldn't tell them apart (UI/UX review C1, #701). RG picked "only links without a password" (2026-12-18). |
+| 2026-12-29 | **Client accounts:** an anonymous user may become permanent by confirming an address with an emailed code, with no workspace and no password; "engineer" means having a `workspace_members` row. Built in #434. | A client on two devices was two people. Spike #961, ADR 0034 (accepted by RG 2026-12-29). PR #975. |
