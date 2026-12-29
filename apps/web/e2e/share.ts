@@ -98,18 +98,19 @@ export const CLIENT_MIX: MixFile = { name: "client mix.wav", mimeType: "audio/wa
  *
  * A seed (#445): the same Server Actions the forms call, with the same arguments, and the same PUT to storage, but
  * without the forms (about 1 s less per test). The first call in a worker for each file goes through the forms
- * (`engineerSharesByHand`) and records those calls: their ids (which change with each build) and the waveform the
- * browser measured for that file. The upload itself is tested through the forms in upload*.spec.ts and others.
+ * (`engineerSharesByHand`) and records those calls: their ids (which change with each build) and what the browser
+ * read from that file: its waveform and its header's details (#986). The upload itself is tested through the forms in
+ * upload*.spec.ts and others.
  */
 export async function engineerShares(page: Page, title: string, file: MixFile = CLIENT_MIX) {
   const fileKey = `${file.name}:${file.buffer.length}`;
-  if (seedCalls.size < 5 || !waveforms.has(fileKey)) {
+  if (seedCalls.size < 5 || !fileReads.has(fileKey)) {
     const recorded = recordSeedCalls(page);
     const shared = await engineerSharesByHand(page, title, file);
     recorded.stop();
     for (const [name, call] of recorded.calls) seedCalls.set(name, call);
     // Only a measured waveform: a scan that didn't finish in time records by hand again next call.
-    if (recorded.waveform != null) waveforms.set(fileKey, recorded.waveform);
+    if (recorded.read?.waveform != null) fileReads.set(fileKey, recorded.read);
     return shared;
   }
   await signIn(page, DEV);
@@ -135,7 +136,7 @@ export async function engineerShares(page: Page, title: string, file: MixFile = 
   });
   if (!put.ok) throw new Error(`seed: PUT failed: ${put.status} ${await put.text()}`);
   await act("finishUpload", [
-    { trackId, key: target.key, filename: file.name, size, sha256, waveform: waveforms.get(fileKey) ?? undefined },
+    { trackId, key: target.key, filename: file.name, size, sha256, ...fileReads.get(fileKey) },
   ]);
   await act("createShareLink", [projectId]);
   const sharePath = `/s/${await adminShareToken(projectId)}`;
@@ -156,14 +157,15 @@ export async function engineerSharesByHand(page: Page, title: string, file: MixF
 }
 
 type SeedAction = "createProject" | "createTrack" | "createUploadUrl" | "finishUpload" | "createShareLink";
-/** This worker's recorded calls of the seed's Server Actions, and each file's measured waveform (`engineerShares`). */
+/** This worker's recorded calls of the seed's Server Actions, and what the browser read from each file (`engineerShares`). */
 const seedCalls = new Map<SeedAction, ActionCall>();
-const waveforms = new Map<string, unknown>();
+type FileRead = { waveform: unknown; fileInfo: unknown };
+const fileReads = new Map<string, FileRead>();
 
 /** Records the seed's Server Action calls `page` makes from here on (sent as usual), told apart by their arguments. */
 function recordSeedCalls(page: Page) {
   const calls = new Map<SeedAction, ActionCall>();
-  const recorded = { calls, waveform: undefined as unknown, stop: () => page.off("request", onRequest) };
+  const recorded = { calls, read: undefined as FileRead | undefined, stop: () => page.off("request", onRequest) };
   const onRequest = (r: Request) => {
     if (r.method() !== "POST" || !r.headers()["next-action"]) return;
     let args: unknown;
@@ -184,7 +186,7 @@ function recordSeedCalls(page: Page) {
       : null;
     if (!name) return;
     recorded.calls.set(name, { url: r.url(), headers: r.headers() });
-    if (name === "finishUpload") recorded.waveform = a.waveform;
+    if (name === "finishUpload") recorded.read = { waveform: a.waveform, fileInfo: a.fileInfo };
   };
   page.on("request", onRequest);
   return recorded;
