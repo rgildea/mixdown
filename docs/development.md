@@ -590,7 +590,9 @@ so they fail fast.
 - In CI, each E2E part stops after 5 tests have failed (Playwright's `maxFailures`; a test counts once its retry has failed too,
   so flaky tests don't), so a broken run ends early. Locally every test runs.
 - First thing after checkout, each test job reserves ports 55320–55349 (`net.ipv4.ip_local_reserved_ports`) so the runner's outgoing
-  connections can't take a port the stack needs (#233).
+  connections can't take a port the stack needs (#233). A connection made before that and already closed still holds its port
+  for 60 s, so `scripts/ci-wait-for-ports.sh` waits for the ports to be free just before `db:start`, and after 90 s fails and
+  prints what holds them (#991).
 - It runs only what the change needs (#341, for faster feedback; minutes were billed while the repo was private). These
   are skips inside the workflow, never a `paths` filter, so the required check always reports:
   - Docs-only (every changed file is Markdown or under `docs/`): skips everything after checkout, green in seconds.
