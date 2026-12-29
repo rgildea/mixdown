@@ -13,7 +13,7 @@ nobody new can open a link until it works again or RG switches it off. A client'
 about itself.
 
 **Recurring cost: $0.** Turnstile's free plan has unlimited checks and 20 widgets; we need one. The email limits
-(points 9 to 11) are free on our Supabase plan and send through the Resend account we already have.
+(points 9 to 12) are free on our Supabase plan and send through the Resend account we already have.
 
 ## Context
 Supabase can ask for a captcha, from hCaptcha or Turnstile. It is one switch for the whole project, so it covers
@@ -51,10 +51,18 @@ what to do. Sign-in email also gets our own limits, because a captcha alone does
 9. **We decide whether each sign-in email goes out.** Supabase can hand every one to our server before it is sent (its
    Send Email hook). Our server asks the database, which either counts the email and lets it go or refuses it. The rule
    therefore holds for the raw API too, which no check on the page can do.
-10. **Clients and engineers get separate allowances,** and each address and each guest has a small one of its own. Clients
-    can then never use up the emails engineers sign in with, which no Supabase setting offers. #976 picks the numbers.
-11. **Until client accounts exist, only engineers get sign-in email.** #976 therefore fixes today's weakness by itself,
-    and #434 opens the clients' allowance.
+10. **Only Supabase can ask us to send, and only our server can count.** Supabase signs each request with a shared secret,
+    and our server refuses one whose signature is wrong. The counting function does nothing without a key kept in
+    Supabase Vault, the same way the notification worker's functions work (ADR 0014, point 3). So no service-role key is
+    needed, and someone calling the function directly can't use up an allowance; a pgTAP test proves it. That is two new
+    secrets, named in `.env.example` without their values.
+11. **Clients and engineers get separate allowances,** and each address and each guest has a small one of its own. An
+    account with a studio counts as an engineer, everyone else as a client. An invited engineer has a studio before the
+    invite is sent, so the invite uses the engineers' allowance. Clients can then never use up the emails engineers sign
+    in with, which no Supabase setting offers. #976 picks the numbers.
+12. **Only the kinds of email the app uses are sent; every other kind is refused and logged.** Today that is the sign-in
+    link, which is also the invite. #434 adds the two code emails: registering, and signing in on another device. Until
+    then only engineers get sign-in email, so #976 fixes today's weakness by itself.
 
 Why the captcha alone isn't enough is left out here while #976 is open.
 
@@ -73,8 +81,8 @@ Why the captcha alone isn't enough is left out here while #976 is open.
 - **Privacy:** Cloudflare gets the visitor's IP address and browser details, and also uses them to improve its bot
   detection. It already serves clients their audio, so it isn't a new company, but it is a new use. The Terms and privacy
   notice name it and link Cloudflare's Turnstile notice, so `TERMS_VERSION` goes up (ADR 0032).
-- **Sign-in email moves into our app.** The magic link and code emails are sent by our server, no longer by Supabase, so
-  their templates live in the repo instead of the dashboard. If our app is down no sign-in email goes out, but then
+- **Sign-in email moves into our app.** The magic link, invite and code emails are sent by our server, no longer by
+  Supabase, so their templates live in the repo instead of the dashboard. If our app is down no sign-in email goes out, but then
   there is nothing to sign in to either. Supabase waits five seconds at most for the hook.
 - Supabase's own hourly limit stays on as a backstop, set above ours.
 
@@ -102,3 +110,4 @@ Sources, read 2026-12-29: [Turnstile plans](https://developers.cloudflare.com/tu
 | Date | Change | Why |
 |---|---|---|
 | 2026-12-29 | Created. | #23: client accounts need it first (ADR 0034). |
+| 2026-12-29 | Points 10 to 12: how the hook and the counter are protected, whose allowance an email uses, and that other kinds of email are refused. PR #994. | Claude review on PR #994. |
