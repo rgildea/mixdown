@@ -35,8 +35,16 @@ export type EmailVerdict = {
   verdict: "approve" | "request_changes";
   open_comments: number;
 };
-/** One track of an "all approved" email: its current version and its counting approval. */
-export type EmailTrack = { n: number; title: string; version_number: number; approved_by: string | null; recorder: string | null };
+/** One track of an "all approved" email: its current version, that version's open comments (#931) and its counting approval. */
+export type EmailTrack = {
+  n: number;
+  track_id: string;
+  title: string;
+  version_number: number;
+  open_comments: number;
+  approved_by: string | null;
+  recorder: string | null;
+};
 /** The review an email is about (email_review_payload). `recorder` is set when a member recorded it for the client. */
 export type EmailReview = {
   display_name: string;
@@ -205,7 +213,7 @@ export function renderClientCommentEmail(group: Pick<EmailGroup, "track_title" |
   const from = one ? null : `From ${joinNames(group.comments.toSorted((a, b) => a.created_at.localeCompare(b.created_at)).map((c) => c.author_name))}`;
   const footer = [
     `You're getting this because you're a member of ${studio} on Mixdown.`,
-    "Email settings are coming. Until then, every client comment is emailed, at most once per 10 minutes per track.",
+    "Email settings are coming. Until then, client comments are emailed at most once per 10 minutes per track, or counted in the client's review email.",
   ];
   const signIn = "You'll be asked to sign in. Reply in Mixdown; replies to this email aren't read.";
 
@@ -298,7 +306,7 @@ const verdictTag = (v: Tag) =>
   v === "approve"
     ? `<span class="ok" style="background:${L.okSurface};color:${L.okText};padding:1px 7px;border-radius:2px;font-size:12px;font-weight:500;white-space:nowrap">Approved</span>`
     : `<span class="bad" style="background:${L.badSurface};color:${L.badText};padding:1px 7px;border-radius:2px;font-size:12px;font-weight:500;white-space:nowrap">${v === "withdrawn" ? "Approval withdrawn" : "Changes requested"}</span>`;
-/** Under a change request (#292): "2 open comments · Open Overpass", linking to that track on the project page. */
+/** Under a track: "2 open comments · Open Overpass", linking to that track on the project page (#292, #931). */
 type Detail = { text: string; link: { label: string; url: string } };
 const trackRow = (t: { n: number; title: string; version_number: number }, v: Tag, detail: Detail | null, who: string | null) =>
   `<tr><td class="row" style="padding:10px 0;border-top:1px solid ${L.line}">
@@ -362,8 +370,13 @@ const noteLabelOf = (r: EmailReview) => (r.recorder ? `${r.display_name}'s note 
 export const trackUrl = (projectUrl: string, trackId: string, fragment: string = "#comments") =>
   `${projectUrl}${projectUrl.includes("?") ? "&" : "?"}track=${encodeURIComponent(trackId)}${fragment}`;
 const openLine = (n: number) => (n === 0 ? "No open comments" : `${n} open ${n === 1 ? "comment" : "comments"}`);
+const commentsDetail = (t: { track_id: string; title: string; open_comments: number }, projectUrl: string): Detail => ({
+  text: openLine(t.open_comments),
+  link: { label: `Open ${t.title}`, url: trackUrl(projectUrl, t.track_id) },
+});
+/** A change request always says how many comments are open (#292); an approved track only when there are some (#931). */
 const detailOf = (v: EmailVerdict, projectUrl: string): Detail | null =>
-  v.verdict === "request_changes" ? { text: openLine(v.open_comments), link: { label: `Open ${v.title}`, url: trackUrl(projectUrl, v.track_id) } } : null;
+  v.verdict === "request_changes" || v.open_comments > 0 ? commentsDetail(v, projectUrl) : null;
 const verdictText = (v: EmailVerdict, projectUrl: string) => {
   const d = detailOf(v, projectUrl);
   return [
@@ -426,6 +439,9 @@ export function renderProjectApprovedEmail(group: Pick<EmailGroup, "project_titl
   const who = (t: EmailTrack) => [t.approved_by, t.recorder && `recorded by ${t.recorder}`].filter(Boolean).join(" · ") || null;
   // "Approved wins": the review that completed approval may also have asked for changes on an approved track.
   const changes = r.verdicts.filter((v) => v.verdict === "request_changes").toSorted((a, b) => a.n - b.n);
+  // A track the review also asked for changes on has its comments counted there, not twice.
+  const trackDetail = (t: EmailTrack) =>
+    t.open_comments > 0 && !changes.some((v) => v.track_id === t.track_id) ? commentsDetail(t, projectUrl) : null;
   const changesHeading = `${r.display_name} also requested changes`;
   const footer = [memberLine(group.studio), "If a track gets a new mix, it needs approving again. We'll email you again once every track is approved."];
   const text = [
@@ -435,7 +451,13 @@ export function renderProjectApprovedEmail(group: Pick<EmailGroup, "project_titl
     sub,
     ...(r.note ? ["", `${noteLabelOf(r)}:`, cutBody(r.note)] : []),
     "",
-    ...tracks.map((t) => `${trackNumber(t.n - 1)} ${t.title} v${t.version_number} · Approved${who(t) ? ` by ${who(t)}` : ""}`),
+    ...tracks.flatMap((t) => {
+      const d = trackDetail(t);
+      return [
+        `${trackNumber(t.n - 1)} ${t.title} v${t.version_number} · Approved${who(t) ? ` by ${who(t)}` : ""}`,
+        ...(d ? [`${d.text}: ${d.link.url}`] : []),
+      ];
+    }),
     "",
     ...(changes.length ? [`${changesHeading}:`, ...changes.flatMap((v) => [...verdictText(v, projectUrl), ""])] : []),
     `Open ${project} (sign-in needed):`,
@@ -452,7 +474,7 @@ export function renderProjectApprovedEmail(group: Pick<EmailGroup, "project_titl
     noteLabel: noteLabelOf(r),
     note: r.note,
     rows:
-      tracks.map((t) => trackRow(t, "approve", null, who(t))).join("") +
+      tracks.map((t) => trackRow(t, "approve", trackDetail(t), who(t))).join("") +
       (changes.length
         ? `<tr><td class="fg" style="padding:16px 0 4px;font-size:14px;font-weight:600;color:${L.fg}">${e(changesHeading)}</td></tr>` +
           changes.map((v) => trackRow(v, v.verdict, detailOf(v, projectUrl), null)).join("")

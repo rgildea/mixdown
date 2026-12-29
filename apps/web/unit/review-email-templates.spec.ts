@@ -9,6 +9,7 @@ import {
   reviewShort,
   reviewSubject,
   type EmailReview,
+  type EmailTrack,
   type EmailVerdict,
 } from "../src/lib/email-templates";
 
@@ -20,6 +21,10 @@ const v = (n: number, verdict: EmailVerdict["verdict"], open = 0): EmailVerdict 
   verdict,
   open_comments: open,
 });
+const tr = (n: number, approved_by: string, over: Partial<EmailTrack> = {}): EmailTrack => {
+  const { track_id, title } = v(n, "approve");
+  return { n, track_id, title, version_number: 3, open_comments: 0, approved_by, recorder: null, ...over };
+};
 const review = (over: Partial<EmailReview> = {}): EmailReview => ({
   display_name: "J.M.",
   note: "Sounds great overall.",
@@ -71,7 +76,7 @@ test("a review email lists the verdicts in track order, each change request with
   expect(mail.html).toContain("2 open comments · ");
   expect(mail.html).toContain(`href="${URL}?track=71000000-0000-4000-8000-000000000002#comments"`);
   expect(mail.html).toContain(">Open Overpass</a>");
-  // An approval has no comment line.
+  // An approval without open comments has no comment line.
   expect(mail.text).not.toContain("?track=71000000-0000-4000-8000-000000000001");
   expect(mail.text).toContain(URL);
   expect(mail.html).toContain(`href="${URL}"`);
@@ -112,8 +117,8 @@ test("every client-written value is escaped, and long notes are cut", () => {
 
 test("the all-approved email lists every track with who approved it", () => {
   const tracks = [
-    { n: 2, title: "Overpass", version_number: 3, approved_by: "J.M.", recorder: "A.L." },
-    { n: 1, title: "Headlights", version_number: 3, approved_by: "K.L.", recorder: null },
+    tr(2, "J.M.", { recorder: "A.L." }),
+    tr(1, "K.L."),
   ];
   const mail = renderProjectApprovedEmail(group(review({ tracks, track_count: 2, note: "Send the masters." })), URL);
   expect(mail.subject).toBe("Night drive: all 2 tracks approved");
@@ -128,7 +133,7 @@ test("the all-approved email lists every track with who approved it", () => {
 });
 
 test("a single's all-approved email reads plainly", () => {
-  const tracks = [{ n: 1, title: "Single", version_number: 2, approved_by: "J.M.", recorder: null }];
+  const tracks = [tr(1, "J.M.", { title: "Single", version_number: 2 })];
   const mail = renderProjectApprovedEmail({ project_title: "Single", studio: null, review: review({ tracks, track_count: 1, note: null }) }, URL);
   expect(mail.subject).toBe("Single is approved");
   expect(mail.html).toContain(">Approved</div>");
@@ -137,8 +142,8 @@ test("a single's all-approved email reads plainly", () => {
 
 test("the all-approved email keeps the completing review's change requests (approved wins)", () => {
   const tracks = [
-    { n: 1, title: "Headlights", version_number: 2, approved_by: "K.L.", recorder: null },
-    { n: 2, title: "Overpass", version_number: 3, approved_by: "J.M.", recorder: null },
+    tr(1, "K.L.", { version_number: 2, open_comments: 1 }),
+    tr(2, "J.M."),
   ];
   const verdicts = [v(2, "approve"), v(1, "request_changes", 1)];
   const mail = renderProjectApprovedEmail(group(review({ tracks, verdicts, track_count: 2 })), URL);
@@ -146,6 +151,8 @@ test("the all-approved email keeps the completing review's change requests (appr
   expect(mail.text).toContain("01 Headlights v2 · Changes requested");
   expect(mail.text).toContain(`1 open comment: ${URL}?track=71000000-0000-4000-8000-000000000001#comments`);
   expect(mail.html).toContain("J.M. also requested changes");
+  // Counted once, under the change request.
+  expect(mail.text.match(/1 open comment: /g)).toHaveLength(1);
   // Without change requests there's no such section.
   expect(renderProjectApprovedEmail(group(review({ tracks, verdicts: [v(2, "approve")] })), URL).text).not.toContain("also requested");
 });
@@ -158,13 +165,24 @@ test("change request lines: none, one and many open comments (#292)", () => {
   expect(text(5)).toContain("5 open comments: ");
 });
 
+test("an approved track shows its open comments with a link, in a review email and in all approved (#931)", () => {
+  const line = `2 open comments: ${URL}?track=71000000-0000-4000-8000-000000000001#comments`;
+  const one = renderReviewEmail(group(review({ verdicts: [v(1, "approve", 2)] })), URL);
+  expect(one.text.split("\n")).toContain(line);
+  expect(one.html).toContain(">Open Headlights</a>");
+  const all = renderProjectApprovedEmail(group(review({ verdicts: [v(1, "approve", 2)], tracks: [tr(1, "J.M.", { open_comments: 2 }), tr(2, "K.L.")] })), URL);
+  expect(all.text.split("\n")).toContain(line);
+  expect(all.html).toContain(">Open Headlights</a>");
+  expect(all.text).not.toContain("No open comments");
+});
+
 test("trackUrl selects the track on the project page and opens its comments", () => {
   expect(trackUrl("https://x.test/projects/p", "s1")).toBe("https://x.test/projects/p?track=s1#comments");
   expect(trackUrl("https://x.test/projects/p?a=1", "s 1")).toBe("https://x.test/projects/p?a=1&track=s%201#comments");
 });
 
 test("review and all-approved emails declare English for screen readers (#692)", () => {
-  const tracks = [{ n: 1, title: "Headlights", version_number: 3, approved_by: "J.M.", recorder: null }];
+  const tracks = [tr(1, "J.M.")];
   expect(renderReviewEmail(group(review()), URL).html).toMatch(/^<!doctype html><html lang="en">/);
   expect(renderProjectApprovedEmail(group(review({ tracks, track_count: 1 })), URL).html).toMatch(/^<!doctype html><html lang="en">/);
 });
