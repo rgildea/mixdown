@@ -2,7 +2,7 @@
 
 - Status: Accepted (version emails amendment, points 9 to 11, accepted 2026-12-02); files-ready email amendment,
   point 12, accepted 2026-12-07; "client says they've paid" amendment, point 13, accepted 2026-12-23; withdrawn
-  approval amendment, point 14, accepted 2026-12-27
+  approval amendment, point 14, accepted 2026-12-27; confirmed addresses, point 10, accepted 2026-12-29 (ADR 0034)
 - Date: 2026-11-23
 - Decided by: Ryan, 2026-11-23 (in the project chat; drafted by AI for #120)
 
@@ -299,12 +299,14 @@ flowchart TD
       address too, so a new link starts again (as #230's settings). A link that **expires** keeps its addresses
       unsent (claim drops rows whose grant has no live link) until the studio revokes it or makes a new link, or the
       client unsubscribes; the privacy text says so. Deleting the project removes the grants and so the addresses.
-    - **No confirmation email** (Ryan, 2026-12-02). Anyone holding the link could type someone else's
+    - **New addresses must be confirmed, from #865 on** (ADR 0034, points 19 to 21). The client types back a code sent to
+      the address, which also gives them a client account. Someone with an account has already confirmed theirs and only
+      ticks the box, which is off by default. Addresses given before #865 ships keep working until they are turned off.
+    - **Until #865 ships, no confirmation email** (Ryan, 2026-12-02). Anyone holding the link could type someone else's
       address, but the link is already a secret the studio hands out, the only emails are new versions and
       files-ready emails (point 12) from that studio, each one carries a one-click unsubscribe, and the caps bound the
       volume. Accepted with point 12 (Ryan, 2026-12-07): a files email also names the files and their sizes and whether
-      payment is outstanding, so whoever types an address on the link can have that sent to it. Revisit with the
-      public beta (#146), where a confirmation email may be required.
+      payment is outstanding, so whoever types an address on the link can have that sent to it.
     - **The same trigger** as point 9 adds one `version_uploaded` row per opted-in grant on a live link
       (`recipient_access` = the grant, by `project_id` and `user_id`, FK `on delete cascade`; exactly one of
       `recipient_user_id` and the grant is set, by check). Grouping, window, gap and drops are the same as point 9,
@@ -616,3 +618,4 @@ columns, a template and a rewrite of one trigger. **Recurring cost: $0.** No new
 | 2026-12-26 | Proposed: point 14, one `approval_withdrawn` email per member and project 10 minutes after an approval is withdrawn, none if the client approves the same version again first; the withdraw trigger moves to commit and takes point 8's per-project lock. | #349: the studio isn't told, and a withdrawal beside the final approval could suppress the next "All tracks approved". |
 | 2026-12-27 | Point 14 Accepted. | Ryan, on the #349 decision card. PR #969 |
 | 2026-12-27 | Point 14 clarified: "All tracks approved" going again clears the "no longer fully approved" flag on withdrawals still waiting. | Claude review of PR #969; Ryan asked for the fix |
+| 2026-12-29 | Point 10: a new address for updates must be confirmed with a typed code, once #865 is built; addresses given earlier keep working. The codes are sent by Supabase Auth, so the caps in point 3 don't count them. | Settles what point 10 left for the public beta. Spike #961, ADR 0034 (accepted by RG 2026-12-29). PR #975. |

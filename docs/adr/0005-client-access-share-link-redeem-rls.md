@@ -1,6 +1,7 @@
 # 0005. Client access: share link → anonymous session → grant → RLS
 
-- Status: Accepted (direction). Implementation details are settled in the Week 2 spec.
+- Status: Accepted (direction; amended 2026-12-29: client accounts, ADR 0034). Implementation details are settled in the
+  Week 2 spec.
 - Date: 2026-11-19
 - Decided by: Ryan (reviewed; chosen over token-checking DB functions because client features will grow)
 
@@ -55,11 +56,12 @@ permission system that grows into that, not two.
 - **Client accounts from day one:** friction kills the "just click the link" experience.
 
 ## Consequences
-- **Upgrade path:** an anonymous client can later add an email and become a permanent user with
-  the same `auth.uid()`, keeping their grants and comments. Client roles extend `project_access.role`.
+- **Upgrade path (ADR 0034, built from #434):** an anonymous client can confirm an email with a typed code and become a
+  client account with the same `auth.uid()`, keeping their grants and comments. It is offered, never required. Client roles extend `project_access.role`.
 - Anonymous users accumulate in Auth and count as MAUs (fine at this scale). Add a captcha or rate
   limiting on anonymous sign-in before any public launch.
-- Opening the link on a second device creates a second anonymous user. Acceptable; name is re-entered.
+- Opening the link on a second device creates a second anonymous user, and the name is re-entered, unless the client
+  has an account and signs in there (ADR 0034). What they did on that device as a guest then moves to the account.
 - Revoking a link revokes access for everyone who redeemed it (`share_link_id` on the grant), and is
   **final** (a revoked link can't be updated at all, so `revoked_at` can't be cleared; since #230 the attempt changes no rows instead of raising an error). Signed audio URLs already issued (1 hour)
   and audio already downloaded keep working until they expire; the UI says so.
@@ -69,7 +71,7 @@ permission system that grows into that, not two.
 - Read policies call security-definer helpers per row; fine at this scale, revisit with set-based
   helpers if tables grow (Later issue).
 - Anonymous sign-ins require Supabase's global signups **on**; invite-only is enforced in the database
-  instead (ADR 0004, amended in #42). Anonymous users cannot upgrade to permanent accounts unless invited.
+  instead (ADR 0004, amended in #42). An anonymous user becomes permanent only as a client account (ADR 0034).
 - **Per project since #20 (ADR 0017):** anyone holding a project's link hears every track in it, including later ones.
   An engineer who wants a client to hear only some tracks makes a separate project. Deleting a track leaves the link;
   deleting the project deletes it. Links sent before #20 kept their tokens: each moved to its song's single project.
@@ -93,3 +95,4 @@ permission system that grows into that, not two.
 | 2026-12-01 | Each link has its own settings (#230): members may also update `client_message` and `clients_can_comment`, on an active link only. One update policy covers settings and revoking; a revoked link can't be updated, which keeps revoking final (an un-revoke now changes no rows rather than erroring). Clients read their link's settings through `review_link_settings`. | #230 (RG: each link gets its own note); ADR 0017 changelog. A second permissive update policy would have allowed un-revoking. |
 | 2026-12-10 | **Closing date (#608, ADR 0028 points 1 to 7):** members may also update `expires_at` on a link that isn't revoked (column grant; same update policy), and a new or changed date must be in the future (`share_links_check_closing_date`, 22023). Once it passes the link closes for everyone, as the live checks already did; moving or clearing the date reopens the same link. Revoke stays final. | ADR 0028 (RG 2026-12-09); built in #608. |
 | 2026-12-11 | **Password (#428, ADR 0028 points 8 to 13):** `redeem_share_link(link_token, link_password)` replaces the one-argument function (dropped) and returns `{project_id}` or `{refused}` instead of the id; a link with a password needs it, with 10 wrong guesses per 15 minutes per link. A grant is live only while its client typed the link's current password (`project_access.password_ok_at`), so every live check now goes through `private.grant_is_live`. Members set it only through `set_link_password`; `share_links.password_set_at` is nulled on insert. | ADR 0028 (RG 2026-12-09, Q3 B); built in #428. |
+| 2026-12-29 | The upgrade path is decided: optional client accounts confirmed by a typed code; signing in on another device brings the client's access and that device's guest work together. | Spike #961, ADR 0034 (accepted by RG 2026-12-29). PR #975. |
