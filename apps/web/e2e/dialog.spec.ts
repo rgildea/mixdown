@@ -64,3 +64,28 @@ test("Esc while a dialog is saving doesn't cancel the save, as it would in Safar
   await expect(page.getByRole("heading", { level: 1, name: `${title} b` })).toBeVisible();
   await expect(page.getByRole("dialog", { name: "Edit details" })).toBeHidden();
 });
+
+test("Esc closes a dialog from the moment its save has ended", { tag: "@webkit" }, async ({ page }) => {
+  const dialog = page.getByRole("dialog", { name: "Edit details" });
+  const title = `Ended save ${Date.now()}`;
+  await signIn(page, DEV);
+  const track = await adminCreateTrack(DEV, title);
+  await page.goto(`/projects/${track.project_id}`);
+  await projectMenu(page, "Edit details…");
+
+  // Pressed from the page, in the very update that ends "Saving…": pressed from here it would come some ms later (#971).
+  await dialog.evaluate((el) => {
+    let saving = false;
+    new MutationObserver((_, observer) => {
+      const was = saving;
+      saving = !!el.textContent?.includes("Saving…");
+      if (!was || saving) return;
+      observer.disconnect();
+      const esc = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+      el.dispatchEvent(esc);
+      el.dataset.escRefused = String(esc.defaultPrevented);
+    }).observe(el, { subtree: true, childList: true, characterData: true });
+  });
+  await saveThenEscape(page, `${title} b`, (action) => action.abort());
+  await expect(dialog).toHaveAttribute("data-esc-refused", "false");
+});
