@@ -58,8 +58,8 @@ begin
   where o.kind = 'client_commented' and o.sent_at is null and o.covered_by is null
     and o.recipient_user_id = mail.recipient_user_id
     and c.id = o.comment_id and c.author_user_id = new.actor_id
-    -- As email_review_payload counts them.
-    and c.resolved_at is null and c.parent_id is null and c.deleted_at is null
+    -- As email_review_payload counts them (a deleted comment has no author and no row left).
+    and c.resolved_at is null and c.parent_id is null
     and exists (select 1 from public.review_actions a
                 where a.submission_id = new.id and a.track_id = c.track_id and a.version_id = c.version_id);
   return null;
