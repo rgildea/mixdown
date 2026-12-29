@@ -227,7 +227,8 @@ jobs:
 
       # The local stack's ports (553xx, supabase/config.toml and RustFS) are inside Linux's ephemeral range
       # (32768-60999), so an outgoing connection could hold one when Docker binds it ("address already in
-      # use", #233). Reserve them before anything else opens connections, and log anything already on them.
+      # use", #233). Reserve them before anything else opens connections, and log anything already on them: a reservation
+      # doesn't free those, so "Start local stack" waits for them (#991).
       - name: Reserve local stack ports
         if: needs.changes.outputs.stack == 'true'
         run: |
@@ -247,11 +248,12 @@ jobs:
       # the 1.8 GB tarball took ~60 s, plus ~70 s to save it on every cache miss, PR #126). It needs node_modules (the
       # Supabase CLI and the seed scripts), so it starts right after `npm ci` and runs in the background while check and
       # build do, and "Wait for local stack" below joins it before pgTAP (#442). Its exit code goes to a file, since a
-      # background process can't fail the step. setsid: its own session, so nothing ends it when this step's shell does.
+      # background process can't fail the step. First it waits for the stack's ports to be free (#991). setsid: its own
+      # session, so nothing ends it when this step's shell does.
       - name: Start local stack (background)
         if: needs.changes.outputs.stack == 'true'
         run: |
-          setsid bash -c 'npm run db:start > "$RUNNER_TEMP/db-start.log" 2>&1; echo $? > "$RUNNER_TEMP/db-start.exit"' \
+          setsid bash -c '(scripts/ci-wait-for-ports.sh && npm run db:start) > "$RUNNER_TEMP/db-start.log" 2>&1; echo $? > "$RUNNER_TEMP/db-start.exit"' \
             < /dev/null > /dev/null 2>&1 &
           echo "Started in the background; its output is printed by \"Wait for local stack\"."
 
