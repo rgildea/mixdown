@@ -8,8 +8,15 @@ type Win = Window & { __mixdownDeck?: { getSnapshot(): { audio: Media } } };
 
 export type HeardState = { paused: boolean; ended: boolean; t: number; d: number; decoded: boolean };
 
+/**
+ * Waits until the page has its deck: it's made when the player hydrates, which on a busy machine is after `page.goto`
+ * returns (#967).
+ */
+const deckReady = (page: Page) => page.waitForFunction(() => (window as Win).__mixdownDeck !== undefined);
+
 /** What's audible: paused, ended, time and length, and whether it's the decoded play-through. */
-export function heard(page: Page): Promise<HeardState> {
+export async function heard(page: Page): Promise<HeardState> {
+  await deckReady(page);
   return page.evaluate(() => {
     const a = (window as Win).__mixdownDeck!.getSnapshot().audio;
     return { paused: a.paused, ended: a.ended, t: a.currentTime, d: a.duration, decoded: a.output !== undefined };
@@ -23,7 +30,8 @@ export const heardPlaying = async (page: Page) => {
 };
 
 /** Moves what's audible to `seconds` before its end; false while its length isn't known yet. */
-export function seekFromEnd(page: Page, seconds: number): Promise<boolean> {
+export async function seekFromEnd(page: Page, seconds: number): Promise<boolean> {
+  await deckReady(page);
   return page.evaluate((s) => {
     const a = (window as Win).__mixdownDeck!.getSnapshot().audio;
     if (!Number.isFinite(a.duration)) return false;
