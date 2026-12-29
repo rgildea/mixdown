@@ -153,6 +153,7 @@ test("on an album, each track downloads from its row in the track list, once (#6
   const toRows = files(client).getByRole("link", { name: "Download each track from its row below" });
   await expect(toRows).toBeHidden();
   await client.setViewportSize({ width: 390, height: 844 });
+  await client.goto(client.url()); // back at the top: the download above scrolled to its row
   await expect(sheet).not.toBeInViewport();
   await toRows.click();
   await expect(row.getByRole("button", { name: `Download ${CLIENT_MIX.name}` })).toBeInViewport();
