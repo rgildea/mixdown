@@ -122,6 +122,7 @@ function PlanForm({ round: { rows, matches, leftOut }, tracks, onClose, onUpload
             <div id={`${id}-${i}-note`} className="flex flex-col gap-1 text-xs text-subtle">
               <p>
                 {formatBytes(row.size)}
+                {row.details && ` · ${row.details}`}
                 {!track && ` · Added at the end as "${rowTitle(row)}"`}
               </p>
               {!track && match.kind === "several" && (

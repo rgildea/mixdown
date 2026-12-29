@@ -5,7 +5,7 @@ import { blobReader, checkAudioContent, previewNote } from "@/lib/audio-content"
 import { startPlaybackCopy, type CopyResult } from "@/lib/playback-copy-client";
 import { scanAudio } from "@/lib/scan-audio";
 import { readHeaderInfo, type HeaderInfo } from "@/lib/file-info";
-import { averageKbps } from "@/lib/file-info-rules";
+import { averageKbps, headerInfoLine } from "@/lib/file-info-rules";
 import { hashFile } from "@/lib/hash-file";
 import { putFailure, RETRY_DELAYS_MS, retryDelay } from "@/lib/upload-retry-rules";
 import { LEAVE_UPLOADS_MESSAGE, leavesUploads } from "@/lib/drop-rules";
@@ -413,6 +413,13 @@ export async function pickNote(f: File): Promise<string | null> {
   } catch {
     return null;
   }
+}
+
+/** A picked file's format, sample rate, bit depth and channels on one line (#566), or null if its header can't be read. Never throws. */
+export async function pickDetails(f: File): Promise<string | null> {
+  const check = checkUpload(f);
+  if (!check.ok) return null;
+  return headerInfoLine(await readHeaderInfo(check.ext, blobReader(f)), check.contentType);
 }
 
 /** The thin amber progress bar of every upload (rows, the Projects row and the header indicator, #365). */

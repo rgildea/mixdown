@@ -1,6 +1,6 @@
 // A version's file info (#505, ADR 0010 "File info"): format, sample rate, bit depth or average bit rate, and channels.
 // Read from the file's header by the engineer's browser at upload (file-info.ts), checked here by finishUpload, and
-// worded here for the Stats panel and, on one line, wherever a delivery lists its files (#946). The database enforces the same bounds with CHECK constraints. Pure, so
+// worded here for the Stats panel and, on one line, wherever a delivery lists its files (#946) or a dropped file is listed before it uploads (#566). The database enforces the same bounds with CHECK constraints. Pure, so
 // unit/file-info-rules.spec.ts covers every edge.
 import { aiffDepthName } from "./audio-content";
 
@@ -140,6 +140,23 @@ export function fileInfoLine(v: StoredFileInfo): string | null {
   return rows
     .flatMap((r) => (r.value === null ? [] : [r.key === "channels" && v.channels! > 2 ? `${r.value} channels` : r.value]))
     .join(" · ");
+}
+
+/**
+ * The same line for a file that hasn't uploaded yet, from its header (#566), with the values the upload will save.
+ * No bit rate: that needs the scan at upload. Null when the header gave nothing, so an unread file shows no line.
+ */
+export function headerInfoLine(header: unknown, mime: string): string | null {
+  const info = checkFileInfo(header, mime);
+  if (Object.keys(info).length === 0) return null;
+  return fileInfoLine({
+    mime_type: mime,
+    sample_rate: info.sampleRate ?? null,
+    channels: info.channels ?? null,
+    source_sample_format: info.sampleFormat ?? null,
+    source_bits: info.bits ?? null,
+    bit_rate_kbps: null,
+  });
 }
 
 /**
