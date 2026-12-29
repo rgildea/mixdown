@@ -293,6 +293,8 @@ test("#697, #229 a row says its stage, next step, open comments and how long ago
       expect(box.x + box.width).toBeLessThanOrEqual(card!.x + card!.width);
     }
     await expect(row.getByText(artist)).toBeVisible();
-    await expect(row.getByRole("cell").nth(1)).toBeHidden();
+    // STAGE and UPDATED are hidden: the title's cell and the ⋯ menu's (#615) are left.
+    await expect(row.getByRole("cell")).toHaveCount(2);
+    await expect(row.getByRole("button", { name: `Actions for ${title}` })).toBeInViewport({ ratio: 1 });
   }
 });

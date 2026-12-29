@@ -85,6 +85,22 @@ test("share a project from its row: the row moves to the client's turn as the di
   await expect(dialog.getByTestId("link-message-value")).toHaveText("Loud, please");
 });
 
+test("a row's menu links to the approval record once the project has a review", async ({ page }) => {
+  const title = unique("Row record");
+  await signIn(page, DEV);
+  const projectId = (await newProject(page, title)).split("/")[2];
+  await page.goto("/projects");
+  await actions(page, title).click();
+  await expect(page.getByRole("menuitem", { name: "Delete project…" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Approval record" })).toHaveCount(0);
+
+  adminSql(`insert into public.review_submissions (project_id, actor_id, display_name)
+            select id, created_by, 'J.M.' from public.projects where id = '${projectId}'`);
+  await page.reload();
+  await pick(page, title, "Approval record");
+  await expect(page).toHaveURL(`/projects/${projectId}/record`);
+});
+
 test("archive a project from its row", { tag: "@webkit" }, async ({ page }) => {
   const title = unique("Row archive");
   await signIn(page, DEV);
