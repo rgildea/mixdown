@@ -1,6 +1,6 @@
 // File info rules (#505, ADR 0010 "File info"): what finishUpload keeps, and how the Stats panel words it.
 import { expect, test } from "@playwright/test";
-import { averageKbps, checkDepth, checkFileInfo, fileDetailsUnread, fileInfoLine, fileInfoRows, formatChannels, formatSampleRate, type StoredFileInfo } from "../src/lib/file-info-rules";
+import { averageKbps, checkDepth, checkFileInfo, fileDetailsUnread, fileInfoLine, fileInfoRows, formatChannels, formatSampleRate, headerInfoLine, type StoredFileInfo } from "../src/lib/file-info-rules";
 
 test("checkFileInfo keeps depth only for lossless types and bit rate only for lossy ones", () => {
   const all = { sampleRate: 48000, channels: 2, sampleFormat: "int", bits: 24, bitRateKbps: 320 };
@@ -124,6 +124,20 @@ test("one line for a delivery's lists (#946): the same values, gaps left out", (
   expect(line({ ...wav, channels: 4 })).toBe("WAV · 48 kHz · 24-bit · 4 channels");
   expect(line({ ...wav, channels: 6 })).toBe("WAV · 48 kHz · 24-bit · 6 (5.1) channels");
   expect(line({ mime_type: "audio/ogg", sample_rate: 48000 })).toBeNull();
+});
+
+test("the line for a file not uploaded yet, from its header (#566)", () => {
+  const wav = { sampleRate: 48000, channels: 2, sampleFormat: "int", bits: 24 };
+  expect(headerInfoLine(wav, "audio/wav")).toBe("WAV · 48 kHz · 24-bit · Stereo");
+  expect(headerInfoLine({ ...wav, sampleRate: 44100, bits: 16, channels: 1 }, "audio/aiff")).toBe("AIFF · 44.1 kHz · 16-bit · Mono");
+  // Lossy: no depth, and no bit rate before the scan.
+  expect(headerInfoLine({ sampleRate: 44100, channels: 2, audioBytes: 80000 }, "audio/mpeg")).toBe("MP3 · 44.1 kHz · Stereo");
+  expect(headerInfoLine({ channels: 2 }, "audio/mp4")).toBe("M4A (AAC) · Stereo");
+  // A value the upload would refuse to save is left out here too.
+  expect(headerInfoLine({ ...wav, sampleRate: 1 }, "audio/wav")).toBe("WAV · 24-bit · Stereo");
+  // Nothing read: no line, not a bare "WAV".
+  expect(headerInfoLine({}, "audio/wav")).toBeNull();
+  expect(headerInfoLine({ audioBytes: 80000 }, "audio/mpeg")).toBeNull();
 });
 
 test("the FILE group's \"weren't read\" note: only when the rate or channels is missing", () => {

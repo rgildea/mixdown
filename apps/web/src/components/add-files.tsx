@@ -175,7 +175,7 @@ type AddFilesProps = {
     }
 );
 
-/** New project's one file (#199, #328) or a new version's (#769): its name and size, the button to pick again, × to remove it, its pick note and tags. */
+/** New project's one file (#199, #328) or a new version's (#769): its name, size and details (#566), the button to pick again, × to remove it, its pick note and tags. */
 function SingleFile({
   row,
   busy,
@@ -192,12 +192,15 @@ function SingleFile({
   onRemove: () => void;
 }) {
   return (
-    <fieldset disabled={busy} className="flex flex-col gap-2 disabled:opacity-50">
+    <fieldset disabled={busy} className="flex min-w-0 flex-col gap-2 disabled:opacity-50">
       <legend className="sr-only">Mix file</legend>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-card border border-dashed border-line-active bg-surface p-4">
         <Button onClick={onPick}>{pickLabel}</Button>
         <span className="min-w-0 truncate font-mono text-sm">{row.name}</span>
-        <span className="text-sm text-subtle">{formatBytes(row.size)}</span>
+        <span className="text-sm text-subtle">
+          {formatBytes(row.size)}
+          {row.details && ` · ${row.details}`}
+        </span>
         <button
           type="button"
           aria-label={`Remove ${row.name}`}

@@ -10,7 +10,7 @@ import { TagDisclosure, TagListBox, TitleTagChip } from "@/components/tag-list";
 import { trackNumber } from "@/lib/project-rules";
 import { formatBytes, FORMATS_TEXT, MAX_UPLOAD_BYTES } from "@/lib/upload-rules";
 import { readAudioTags, type AudioTags } from "@/lib/audio-tags";
-import { checkPickedFile, pickNote } from "@/components/version-upload";
+import { checkPickedFile, pickDetails, pickNote } from "@/components/version-upload";
 import { leftOutReason } from "@/lib/track-file-rules";
 import { displayedTitle, tagList, type TagLine } from "@/lib/tag-rules";
 
@@ -25,6 +25,8 @@ export type FileListRow = {
   name: string;
   size: number;
   lastModified: number;
+  /** "WAV · 48 kHz · 24-bit · Stereo" (#566), or null when its header can't be read. */
+  details: string | null;
   tags: AudioTags;
   lines: TagLine[];
   /** What the engineer typed in the title field, or null to show the title tag or file name. */
@@ -35,14 +37,15 @@ export type FileListRow = {
 
 let nextKey = 0;
 
-/** A new row for a file that passed the upload checks, with its tags and the note about it (if any). */
-export function fileListRow(file: File, tags: AudioTags, note: string | null): FileListRow {
+/** A new row for a file that passed the upload checks, with its details, tags and the note about it (if any). */
+export function fileListRow(file: File, details: string | null, tags: AudioTags, note: string | null): FileListRow {
   return {
     key: `f${nextKey++}`,
     file,
     name: file.name,
     size: file.size,
     lastModified: file.lastModified,
+    details,
     tags,
     lines: tagList(tags),
     typed: null,
@@ -58,20 +61,20 @@ export const rowTitle = (r: FileListRow) => displayedTitle(r.name, r.tags.title,
 export type LeftOut = { name: string; reason: string };
 
 /**
- * Checks files for a list (#328, #329): the ones that can be uploaded become rows, with their tags and pick note; the
+ * Checks files for a list (#328, #329): the ones that can be uploaded become rows, with their details, tags and pick note; the
  * rest are left out, with why. In the order given.
  */
 export async function checkFiles(files: File[]): Promise<{ rows: FileListRow[]; leftOut: LeftOut[] }> {
   const checked = await Promise.all(
     files.map(async (file) => {
       const err = await checkPickedFile(file);
-      if (err) return { file, err, note: null, tags: {} };
-      const [note, tags] = await Promise.all([pickNote(file), readAudioTags(file)]);
-      return { file, err, note, tags };
+      if (err) return { file, err, note: null, details: null, tags: {} };
+      const [note, details, tags] = await Promise.all([pickNote(file), pickDetails(file), readAudioTags(file)]);
+      return { file, err, note, details, tags };
     }),
   );
   return {
-    rows: checked.flatMap(({ file, err, note, tags }) => (err ? [] : [fileListRow(file, tags, note)])),
+    rows: checked.flatMap(({ file, err, note, details, tags }) => (err ? [] : [fileListRow(file, details, tags, note)])),
     leftOut: checked.flatMap((c) => (c.err ? [{ name: c.file.name, reason: leftOutReason(c.err) }] : [])),
   };
 }
@@ -172,7 +175,7 @@ export function TrackFileList({
   }
 
   return (
-    <fieldset disabled={busy} className="flex flex-col gap-1 disabled:opacity-50">
+    <fieldset disabled={busy} className="flex min-w-0 flex-col gap-1 disabled:opacity-50">
       <legend className="mb-1 text-sm font-medium">
         Tracks
         <span className="font-normal text-subtle">
@@ -257,7 +260,7 @@ export function TrackFileList({
 }
 
 /**
- * A file in the New project track list: grip, number, editable title, then file name and size, where the title came
+ * A file in the New project track list: grip, number, editable title, then file name, size and details (#566), where the title came
  * from ("Title tag") and its tags, which open in place (mockup 253-a), and × to remove it. When no file in the list has
  * tags, a row says nothing about tags (253-a-notags): the line under the list does.
  */
@@ -289,8 +292,9 @@ function FileRow({
   const tagsId = `${r.key}-tags`;
   const meta: React.ReactNode[] = [
     <span key="file" className="min-w-0 truncate font-mono">
-      {r.name} · {formatBytes(r.size)}
+      {r.name}
     </span>,
+    r.details ? `${formatBytes(r.size)} · ${r.details}` : formatBytes(r.size),
   ];
   if (anyTags && r.lines.length === 0) meta.push("No tags");
   if (r.lines.length > 0) {
@@ -317,11 +321,12 @@ function FileRow({
           onBlur={onTitleBlur}
         />
         <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-subtle">
-          {/* Each item ends with its own "·", so a wrapped line never starts with one (phone, 253-phone). */}
+          {/* Each item ends with its own "·", so a wrapped line never starts with one (phone, 253-phone). Text isn't a flex
+              box, so its "·" follows the last word when the text itself wraps (#566). */}
           {meta.map((item, i) => (
-            <span key={i} className={cx("inline-flex items-center gap-1.5", i === 0 && "min-w-0")}>
+            <span key={i} className={cx(typeof item !== "string" && "inline-flex items-center gap-1.5", i === 0 && "min-w-0")}>
               {item}
-              {i < meta.length - 1 && <span aria-hidden="true">·</span>}
+              {i < meta.length - 1 && <span aria-hidden="true">{typeof item === "string" && "\u00a0"}·</span>}
             </span>
           ))}
         </div>
