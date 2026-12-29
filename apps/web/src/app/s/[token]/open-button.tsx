@@ -123,8 +123,7 @@ export function OpenButton({
             spellCheck={false}
             aria-invalid={error ? true : undefined}
             aria-describedby={error ? errorId : undefined}
-            // Not `busy`, which needs state to hold the text: the reset above drops anything typed meanwhile.
-            aria-busy={pending || undefined}
+            busy={pending}
             className="w-full"
           />
           {error && (

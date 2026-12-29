@@ -77,7 +77,21 @@ test("the studio adds a password; a client already in types it; the raw API can'
   await client.getByRole("button", { name: "Listen" }).click();
   await expect(client.getByText("Type the password.")).toBeVisible();
   await client.getByLabel("Password").fill("paper-lanterns");
+  // While it's checked the field ignores typing and deleting, so nothing typed is lost when it's refused (#998).
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  await client.route(`**${sharePath}`, async (route) => {
+    if (route.request().method() === "POST") await held;
+    await route.continue();
+  });
   await client.getByRole("button", { name: "Listen" }).click();
+  await expect(client.getByLabel("Password")).toHaveAttribute("aria-busy", "true");
+  await client.getByLabel("Password").focus();
+  await client.keyboard.press("End");
+  await client.keyboard.press("Backspace");
+  await client.keyboard.type("-more");
+  await expect(client.getByLabel("Password")).toHaveValue("paper-lanterns");
+  answer();
   await expect(client.getByText(/^That isn't the password\. Check it with/)).toBeVisible();
   // A refusal puts focus back in the field, described by the error, and password managers may fill it (#690).
   const field = client.getByLabel("Password");
