@@ -196,6 +196,10 @@ test("plain text: versions, times, whole-mix comments, replies and deleted comme
   expect(commentText("Headlights", groups, replies, 4_000)).toContain(
     "Times in the session: the mix starts at 0:04.\n\nv2 · vocal up\nWhole mix  R.G.: Love it\n0:46–1:02  R.G.",
   );
+  const startsAt = (ms: number) => commentText("Headlights", [], new Map(), ms).split("\n")[1];
+  expect([4_500, 10_000, 62_050].map(startsAt)).toEqual(
+    ["0:04.5", "0:10", "1:02.05"].map((t) => `Times in the session: the mix starts at ${t}.`),
+  );
   expect(commentText("Headlights", [], new Map(), 0)).toBe("Headlights\n");
 });
 

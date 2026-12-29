@@ -147,7 +147,8 @@ export function commentText(
   startMs: number,
 ): string {
   const lines = [title];
-  if (startMs > 0) lines.push(`Times in the session: the mix starts at ${formatCommentTime(startMs, null)}.`);
+  // With its fraction, if any: it's in every time below, which are whole seconds.
+  if (startMs > 0) lines.push(`Times in the session: the mix starts at ${reaperTime(startMs).replace(/\.?0+$/, "")}.`);
   const says = (c: CommentRow, indent: string) =>
     c.body === null ? "Comment deleted" : `${c.author_name}: ${c.body.replace(/\r?\n/g, `\n${indent}`)}`;
   for (const { version, comments } of groups) {
