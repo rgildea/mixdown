@@ -157,6 +157,12 @@ test("on an album, each track downloads from its row in the track list, once (#6
   await expect(sheet).not.toBeInViewport();
   await toRows.click();
   await expect(row.getByRole("button", { name: `Download ${CLIENT_MIX.name}` })).toBeInViewport();
+
+  // While the files wait for payment the rows have padlocks, so the line is gone (#929).
+  adminSql(`update public.deliveries set payment = 'required' where project_id = '${projectId}'`);
+  await client.reload();
+  await expect(files(client).getByRole("heading", { name: "Your files are ready once paid" })).toBeVisible();
+  await expect(toRows).toHaveCount(0);
   await ctx.close();
 });
 
