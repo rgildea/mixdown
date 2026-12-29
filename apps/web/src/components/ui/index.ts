@@ -2,6 +2,7 @@ export { Alert } from "./alert";
 export { BusyBar, type BusyCount } from "./busy-bar";
 export { Button, ButtonLink, buttonClasses, type ButtonSize, type ButtonVariant } from "./button";
 export { Card } from "./card";
+export { Choice } from "./choice";
 export { cx } from "./cx";
 export { Dialog, type DialogHandle } from "./dialog";
 export { EmptyState } from "./empty-state";
