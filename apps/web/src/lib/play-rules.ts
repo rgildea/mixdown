@@ -77,6 +77,11 @@ export function playedLine(plays: readonly Play[], durationMs: number | null): s
   return "Not played";
 }
 
+/** playedLine's words naming the version, for a line beside another one (#988): "v3 played by J.M.", "v3 not played". */
+export function playedVersionLine(versionNumber: number, line: string): string {
+  return `v${versionNumber} ${line[0].toLowerCase()}${line.slice(1)}`;
+}
+
 /**
  * A version's line in the picker, which also says who hasn't: "Partly played by J.M., not by a guest". `everyone`: each
  * play in the project, so whoever played anything in it.

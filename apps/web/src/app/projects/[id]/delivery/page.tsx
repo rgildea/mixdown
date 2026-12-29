@@ -7,6 +7,8 @@ import { getCurrentWorkspace, getStudioProjectTitle } from "@/lib/workspace";
 import { isUuid } from "@/lib/comment-rules";
 import { pageTitle, sortTracks, trackNumber } from "@/lib/project-rules";
 import { getReviewStatus } from "@/lib/reviews";
+import { getProjectPlays } from "@/lib/plays";
+import { playedLine } from "@/lib/play-rules";
 import { clientWords, defaultDeliveryVersion, filesEmailMoment, newerThanDelivered, releasedLine } from "@/lib/delivery-rules";
 import { formatSize } from "@/lib/delivery-file-rules";
 import { fileInfoLine } from "@/lib/file-info-rules";
@@ -51,7 +53,7 @@ export default async function DeliveryPage({ params, searchParams }: PageProps<"
   const { data: project, error } = await supabase
     .from("projects")
     .select(
-      "id, title, artist, client_access, payment_required, archived_at, project_studio_notes (client_name), tracks!tracks_project_fkey (id, title, position, created_at, current_version_id, versions!versions_track_id_fkey (id, version_number, name, original_filename, size_bytes, sha256, delivers_for_version_id, mime_type, source_sample_format, source_bits, sample_rate, channels, bit_rate_kbps))",
+      "id, title, artist, client_access, payment_required, archived_at, first_shared_at, project_studio_notes (client_name), tracks!tracks_project_fkey (id, title, position, created_at, current_version_id, versions!versions_track_id_fkey (id, version_number, name, original_filename, size_bytes, sha256, delivers_for_version_id, mime_type, source_sample_format, source_bits, sample_rate, channels, bit_rate_kbps, duration_ms))",
     )
     .eq("id", id)
     .eq("workspace_id", workspace.id)
@@ -223,6 +225,8 @@ export default async function DeliveryPage({ params, searchParams }: PageProps<"
     );
   }
 
+  // Who played each version (#988): nothing to say before the project is first shared, as on the project page.
+  const plays = project.first_shared_at ? await getProjectPlays(project.id) : null;
   const releaseTracks: ReleaseTrack[] = tracks.flatMap((t, i) => {
     const s = statusOf.get(t.id);
     const approvedVersion = s?.approved_version_number ?? null;
@@ -234,7 +238,9 @@ export default async function DeliveryPage({ params, searchParams }: PageProps<"
         id: t.id,
         number: trackNumber(i),
         title: t.title,
-        versions: [...t.versions].sort((a, b) => b.version_number - a.version_number),
+        versions: [...t.versions]
+          .sort((a, b) => b.version_number - a.version_number)
+          .map((v) => ({ ...v, played: plays && playedLine(plays.get(v.id) ?? [], v.duration_ms) })),
         defaultId: picked.id,
         approval: {
           approvedVersion,

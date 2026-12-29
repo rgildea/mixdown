@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { heardBetween, playedDetail, playedEnough, playedLine, type Play } from "../src/lib/play-rules";
+import { heardBetween, playedDetail, playedEnough, playedLine, playedVersionLine, type Play } from "../src/lib/play-rules";
 
 // What a client played (#454): the time heard between two reports of the player, and the studio's wording (RG, 2026-12-24).
 
@@ -46,6 +46,12 @@ test("a track's line names who heard the most, and says Not played only when nob
   expect(playedLine([jm(50_000), guest(60_000)], LENGTH)).toBe("Played by J.M. and a guest");
   expect(playedLine([jm(50_000), guest(1000)], LENGTH)).toBe("Played by J.M.");
   expect(playedLine([guest(1000), guest(2000, "3")], LENGTH)).toBe("Partly played by 2 guests");
+});
+
+test("a delivery render's line names the approved version it's about (#988)", () => {
+  expect(playedVersionLine(3, playedLine([jm(50_000)], LENGTH))).toBe("v3 played by J.M.");
+  expect(playedVersionLine(3, playedLine([jm(1)], LENGTH))).toBe("v3 partly played by J.M.");
+  expect(playedVersionLine(3, playedLine([], LENGTH))).toBe("v3 not played");
 });
 
 test("many people: three in full, then two and a count", () => {
