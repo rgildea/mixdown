@@ -149,7 +149,7 @@ test("keyboard focus follows the delete confirm: to its heading, back to the del
   await page.keyboard.press("Enter");
   await dialog(page).getByRole("button", { name: "Delete v2" }).press("Enter");
   await expect(dialog(page).getByText("Deleted v2.", { exact: true })).toBeVisible();
-  await expect(row(page, 2)).toHaveCount(0);
+  await expect(row(page, 2)).toHaveCount(0); // the refresh is in, so the dialog can close: until then Escape is refused (#971)
   await expect(dialog(page).getByRole("heading", { name: `Versions of ${title}` })).toBeFocused(); // its row is gone
 
   // Opened again, it starts on the first control, not the heading.
