@@ -36,7 +36,7 @@ export function OpenButton({
 
   // An empty field still goes to the server: it lets in a studio member, or a client who already typed the current
   // password in this browser, without one (Claude review of #642). Only its refusal asks for the password.
-  function open() {
+  function open(typed = "") {
     start(async () => {
       setError(null);
       try {
@@ -84,9 +84,13 @@ export function OpenButton({
     return (
       <form
         className="flex w-full max-w-80 flex-col gap-3 text-left"
-        onSubmit={(e) => {
-          e.preventDefault();
-          open();
+        // An action, not onSubmit (#998): a slow phone shows this page before React runs on it. React holds a form
+        // action's early submit and runs it once it's ready; with onSubmit the browser would send the form itself, with
+        // the password in the address. And the password comes from the field, as state never hears early typing.
+        action={(form) => {
+          const password = String(form.get("password"));
+          setTyped(password);
+          open(password);
         }}
       >
         {/* Password managers key a saved password by site and username, and every link shares one site: without a
@@ -111,12 +115,12 @@ export function OpenButton({
             id={fieldId}
             type="password"
             name="password"
-            value={typed}
+            // React resets a form after its action: to what was typed, so a refused password can be corrected.
+            defaultValue={typed}
             autoComplete="current-password"
             autoCapitalize="off"
             autoCorrect="off"
             spellCheck={false}
-            onChange={(e) => setTyped(e.target.value)}
             aria-invalid={error ? true : undefined}
             aria-describedby={error ? errorId : undefined}
             busy={pending}
@@ -140,7 +144,7 @@ export function OpenButton({
   return (
     <div className="flex w-full flex-col items-center gap-3">
       <BusyActions step={step} size="lg" className="w-full max-w-80">
-        <Button variant="primary" size="lg" onClick={open} className="self-center">
+        <Button variant="primary" size="lg" onClick={() => open()} className="self-center">
           {label}
         </Button>
       </BusyActions>

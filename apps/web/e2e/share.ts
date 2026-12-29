@@ -198,6 +198,17 @@ export async function clientPage(browser: Browser) {
 }
 
 /**
+ * From the next page load on, shows pages `ms` before React runs on them, as on a slow phone (#967, #998). Next runs the
+ * scripts in `__next_s` first, so a list that takes `ms` to run holds back hydration alone.
+ */
+export async function holdHydration(page: Page, ms: number) {
+  await page.addInitScript((wait) => {
+    const slow = Object.assign([0], { reduce: () => new Promise((done) => setTimeout(done, wait)) });
+    Object.assign(self, { __next_s: slow });
+  }, ms);
+}
+
+/**
  * Passes the content check (#24: an MP3 starts with an ID3 tag) but isn't audio, so the browser can't decode it:
  * the upload succeeds without a waveform.
  */
