@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useImperativeHandle, useRef, type ComponentProps, type Ref } from "react";
+import { useImperativeHandle, useLayoutEffect, useRef, type ComponentProps, type Ref } from "react";
 import { cx } from "./cx";
 
 /** What a `Dialog`'s ref gives. Close it only through here: a close the app didn't ask for reopens it while `busy`. */
@@ -42,8 +42,10 @@ export function Dialog({
 
   // Safari also takes Esc as "stop loading", which cancels the action's request: the save lands, but the dialog shows an
   // error, the next Esc closes it, and the page keeps the old values (#924). Preventing the key itself stops both. On the
-  // window, as focus can be outside the dialog: Safari on a Mac doesn't focus a clicked button.
-  useEffect(() => {
+  // window, as focus can be outside the dialog: Safari on a Mac doesn't focus a clicked button. A layout effect, so it
+  // starts and stops with what the screen shows: a plain effect ran some ms later, and refused an Esc pressed as soon as
+  // the action had ended (#971).
+  useLayoutEffect(() => {
     if (!busy) return;
     const refuseEsc = (e: KeyboardEvent) => {
       if (e.key === "Escape") e.preventDefault();
