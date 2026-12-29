@@ -17,17 +17,17 @@ supersedes the old one, which keeps its changelog.
 | [0001](0001-monorepo-with-docs-and-agent-memory.md) | Monorepo with code, docs and agent memory | Accepted (reviewed) |
 | [0002](0002-stack-nextjs-supabase-r2-vercel.md) | Next.js 16 + Supabase + Cloudflare R2 + Vercel | Accepted (reviewed) |
 | [0003](0003-audio-in-r2-presigned-urls.md) | Audio in R2 via presigned URLs; ownership checked in Supabase | Accepted (amended 2026-12-05: single PUT kept) |
-| [0004](0004-workspace-ownership-and-rls.md) | Workspaces own data; RLS enforces membership; invite-only signups | Accepted (reviewed) |
-| [0005](0005-client-access-share-link-redeem-rls.md) | Clients: share link → anonymous session → grant → RLS | Accepted (reviewed) |
+| [0004](0004-workspace-ownership-and-rls.md) | Workspaces own data; RLS enforces membership; invite-only signups | Accepted (amended 2026-12-29: client accounts, ADR 0034) |
+| [0005](0005-client-access-share-link-redeem-rls.md) | Clients: share link → anonymous session → grant → RLS | Accepted (amended 2026-12-29: client accounts, ADR 0034) |
 | [0006](0006-schema-as-migrations.md) | Schema and infra as code; preview databases per PR (ADR 0018) | Accepted (amended 2026-11-24) |
 | [0007](0007-github-issues-for-planning.md) | GitHub Issues + milestones for planning; Later list as a label | Accepted (amended 2026-12-03) |
 | [0008](0008-cache-components-off.md) | Cache Components off (nearly every page is per-request) | Accepted (reviewed) |
 | [0009](0009-local-first-development.md) | Local-first dev (Supabase CLI + Mailpit), token_hash magic links, custom SMTP | Accepted (amended 2026-11-24) |
 | [0010](0010-waveform-peaks-computed-at-upload.md) | Waveform peaks, loudness + duration computed in the browser at upload; loudness-matched playback | Accepted (amended 2026-12-04: mastering stats, #190) |
 | [0011](0011-engineer-profiles-and-studio-badge.md) | Engineer profiles table; Studio badge stored on comments, set by a trigger | Accepted |
-| [0012](0012-roles-and-permissions.md) | Studio roles (owner/admin/member) for members; per-song grants for listeners (approve via ADR 0020) | Accepted (amended 2026-11-25) |
+| [0012](0012-roles-and-permissions.md) | Studio roles (owner/admin/member) for members; per-song grants for listeners (approve via ADR 0020) | Accepted (amended 2026-12-29: client accounts, ADR 0034) |
 | [0013](0013-comment-edit-delete-resolve.md) | Comment edit, delete and resolve through security-definer functions; no direct update/delete grants | Accepted (amended 2026-12-09: range comments, #607; replies 2026-12-20, #266) |
-| [0014](0014-notification-email.md) | Notification email: Postgres outbox filled by triggers, sent over SMTP by the Next.js server | Accepted (amended 2026-12-07: files-ready email; 2026-12-23: the client says they've paid, #728; 2026-12-27: withdrawn approvals, #349) |
+| [0014](0014-notification-email.md) | Notification email: Postgres outbox filled by triggers, sent over SMTP by the Next.js server | Accepted (amended 2026-12-07: files-ready email; 2026-12-23: the client says they've paid, #728; 2026-12-27: withdrawn approvals, #349; 2026-12-29: confirmed addresses, ADR 0034) |
 | [0015](archive/0015-song-approver-and-approvals.md) | One approver per song via a personal approver link (no login); approvals log + approved pointer | Superseded by 0020 |
 | [0016](0016-archive-and-delete-songs.md) | Projects and tracks: hard delete (database first, then R2), project archive, rename, version names, reorder by definer function | Accepted (amended 2026-11-28) |
 | [0017](0017-projects.md) | Every song in one project (single = one track); links and listener grants per project, checked live | Accepted |
@@ -47,4 +47,4 @@ supersedes the old one, which keeps its changelog.
 | [0031](0031-error-monitoring-and-audio-backup.md) | Production errors go to Sentry (free plan, email alerts); audio copied nightly to a second R2 bucket, deletes kept 30 days | Accepted (amended 2026-12-23: no location, #915) |
 | [0032](0032-beta-terms-acceptance.md) | Engineers accept the beta Terms at first sign-in: a row per version accepted, written only by `accept_terms()`; the app gates studio pages | Accepted |
 | [0033](0033-what-we-record-about-a-clients-visit.md) | What we record about a client's visit: first and last open per link, and a running total heard per client and version; written through functions, read only by the studio, kept with the link or version | Accepted |
-| [0034](0034-client-accounts.md) | Client accounts: a guest can confirm an email with a typed code and is then the same client on every device; no studio, no password, never required | Proposed |
+| [0034](0034-client-accounts.md) | Client accounts: a guest can confirm an email with a typed code and is then the same client on every device; no studio, no password, never required | Accepted |

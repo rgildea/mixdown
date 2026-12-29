@@ -1,7 +1,7 @@
 # Remember a client across devices (spike #961)
 
 - Date: 2026-12-29 (Sprint 22, epic #973). Mockups and a throwaway prototype, no app code.
-- Result: [ADR 0034](../../adr/0034-client-accounts.md), **Proposed**. It answers the issue's twelve questions.
+- Result: [ADR 0034](../../adr/0034-client-accounts.md), **Accepted** 2026-12-29. It answers the issue's twelve questions.
 
 ## Mockups
 The real pages on the local stack, with the new parts drawn in (`scripts/`). Copy is a proposal.
@@ -41,10 +41,10 @@ Also found:
   wording (the change is still refused) and two want the prototype's functions documented.
 
 ## Not checked
-- **Real phones.** The issue asks for a link and a code to be tried on an iPhone and an Android phone. The case for a
-  code doesn't rest on that test (ADR point 5), but whether the phone fills the code in, and whether the page is still
-  there after a trip to the mail app, does need one. Until then the build must keep the "type the code" step across a
-  reload.
-- **The hosted project:** its email limits and its code length.
+- **Real phones.** The issue asks for a link and a code to be tried on an iPhone and an Android phone. RG chose to do that
+  with the first build story (#434). The case for a code doesn't rest on that test (ADR point 5), but whether the phone
+  fills the code in, and whether the page is still there after a trip to the mail app, does need one. Until then the
+  build must keep the "type the code" step across a reload.
+- **The hosted project:** its email limits and its code length (#976).
 - The own-studio exception (ADR point 15): written, not tried.
 - Moving an address for updates, and email waiting to be sent, along with a guest's access. The prototype leaves both out.

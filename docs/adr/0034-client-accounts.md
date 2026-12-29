@@ -1,8 +1,8 @@
 # 0034. Client accounts: optional, confirmed by an emailed code, with no studio
 
-- Status: Proposed
+- Status: Accepted (RG, 2026-12-29)
 - Date: 2026-12-29
-- Spike #961. Amends ADRs 0004, 0005, 0012 and 0014 once accepted. Mockups, prototype and results:
+- Spike #961. Amends ADRs 0004, 0005, 0012 and 0014. Mockups, prototype and results:
   [`docs/specs/961-remember-clients/`](../specs/961-remember-clients/README.md)
 
 ## Value and cost
@@ -117,7 +117,7 @@ password. On another device, the same two steps sign them in.**
   engineers are asked again (ADR 0032).
 - Cleaning up old anonymous users (#135) must leave registered clients alone. They aren't anonymous, so it does.
 
-## Build order, once accepted
+## Build order
 1. **#434, register and sign in by code:** the guard, the engineer check, the landing page, the offer, the name field, the
    header menu, delete account, the Terms.
 2. **Bring along what was done as a guest** (points 14 and 15).
@@ -129,3 +129,4 @@ password. On another device, the same two steps sign them in.**
 | Date | Change | Why |
 |---|---|---|
 | 2026-12-29 | Created. | Spike #961: one person on two devices is two clients. |
+| 2026-12-29 | Accepted by RG as written. The code is tried on real phones with the first build story (#434), not before. PR #975. | A code is the safer choice whatever phones do; phones only decide how smooth typing it feels. |

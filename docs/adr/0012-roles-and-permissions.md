@@ -1,6 +1,7 @@
 # 0012. Roles: studio roles for members, per-song grants for everyone else
 
-- Status: Accepted (amended 2026-11-25: approve moves to the share-link listener, ADR 0020)
+- Status: Accepted (amended 2026-11-25: approve moves to the share-link listener, ADR 0020; 2026-12-29: client accounts,
+  ADR 0034)
 - Date: 2026-11-23
 - Decided by: Ryan (2026-11-23, in the #85 thread, point by point; drafted by AI)
 
@@ -66,8 +67,9 @@ studio email catch that, they don't prevent it (ADR 0020).
 
 ### Outside people (per-song grants)
 - **Listener** = a share-link grant (`song_access`, ADR 0005): listen, comment, approve or request changes (ADR 0020).
-  **No one outside the studio needs a login** (Ryan, 2026-11-23). Turning a guest into an account is opt-in and needs
-  a "client accounts" ADR.
+  **No one outside the studio needs a login** (Ryan, 2026-11-23). Turning a guest into a client account is
+  opt-in (ADR 0034). A client account is still a listener: it has the same rights on a project as a guest, no studio
+  role and no studio. What it adds is being the same person on every device.
 - **Download** is a per-link switch (`share_links.allow_download`, default off) that gives the file as uploaded; it applies
   to everyone on that link. Approval unlocking download is #103.
   Being allowed to download and having paid are **separate checks**: #94 adds a payment gate on top of the right,
@@ -162,3 +164,4 @@ the API is refused.
 | 2026-11-25 | "Delete a project" row: same right as deleting a song, since the cascade deletes its songs. | Claude review on PR #236. |
 | 2026-11-28 | Organising rows: naming versions, reordering and archiving join upload's row; "Delete a version" row with the song-delete right. | ADR 0016 Sprint 6 amendment (epic #263). |
 | 2026-12-01 | First reader of `role`: the studio name's update policy allows the `owner` only ("studio settings" row; `admin` joins it at #19). | #80 needs a studio setting; the matrix already said who. PR for #80. |
+| 2026-12-29 | A client account is a listener with the same rights as a guest, and holds no studio role. The matrix doesn't change. | Spike #961, ADR 0034 (accepted by RG 2026-12-29). PR #975. |
