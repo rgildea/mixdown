@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { clientPage, closeShare, engineerShares, openShare } from "./share";
+import { clientPage, closeShare, engineerShares, holdHydration, openShare } from "./share";
 import { adminGrantCount, publicAuth } from "./tamper";
 
 // A review link's password (#428, ADR 0028 points 8 to 13, flow review #538). The studio adds it in Share; a client
@@ -83,6 +83,7 @@ test("the studio adds a password; a client already in types it; the raw API can'
   const field = client.getByLabel("Password");
   await expect(field).toBeFocused();
   await expect(field).toHaveAccessibleDescription(/^That isn't the password\./);
+  await expect(field).toHaveValue("paper-lanterns"); // kept, so a typo can be corrected
   await expect(field).toHaveAttribute("autocomplete", "current-password");
   // A username names the link, so a password manager saves one password per link, not one for the whole site.
   await expect(client.locator('input[autocomplete="username"]')).toHaveValue(new RegExp(` · ${token?.slice(0, 8)}$`));
@@ -103,4 +104,33 @@ test("the studio adds a password; a client already in types it; the raw API can'
   await expect(dialog.getByTestId("link-password-value")).toHaveText("None");
   await closeShare(page);
   await ctx.close();
+});
+
+test("a password typed before the page is ready still opens the mixes, and never shows in the address (#998)", { tag: "@webkit" }, async ({ page, browser }) => {
+  test.slow(); // three browsers and several page loads
+  const { projectUrl, sharePath } = await engineerShares(page, `Early ${Date.now()}`);
+  await page.goto(projectUrl);
+  const row = (await openShare(page)).getByTestId("link-password");
+  await row.getByRole("button", { name: "Add a password" }).click();
+  await row.getByLabel("Password").fill(PASSWORD);
+  await row.getByRole("button", { name: "Set password" }).click();
+  await expect(row.getByTestId("link-password-value")).toHaveText("On");
+
+  // Typed early, Listen pressed early or only once React runs: React marks the nodes it has taken over.
+  for (const pressed of ["early", "late"]) {
+    const { ctx, page: client } = await clientPage(browser);
+    const visited: string[] = [];
+    client.on("framenavigated", (frame) => visited.push(frame.url()));
+    await holdHydration(client, 1500);
+    await client.goto(sharePath);
+    const field = client.getByLabel("Password");
+    const hydrated = () => field.evaluate((el) => Object.keys(el).some((key) => key.startsWith("__reactProps")));
+    await field.fill(PASSWORD);
+    expect(await hydrated()).toBe(false);
+    if (pressed === "late") await expect.poll(hydrated).toBe(true);
+    await client.getByRole("button", { name: "Listen" }).click();
+    await expect(client).toHaveURL(/\/review\//);
+    expect(visited.filter((url) => url.includes("password="))).toEqual([]);
+    await ctx.close();
+  }
 });
