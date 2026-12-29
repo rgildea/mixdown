@@ -48,8 +48,9 @@ password. On another device, the same two steps sign them in.**
 8. **Limits.** Supabase sends the email before the database can refuse it, so Postgres can't hold these caps as it does
    for notifications. The limits are Supabase's: per address, per network and per hour for the whole project. The
    hourly one is shared by clients and engineers, and no setting holds part of it back for engineers' sign-in mail. So
-   the limits bound the cost, but only the captcha (#23) keeps someone from using the hour up. The first build story
-   checks the hosted values (#976). The captcha is needed before the public beta.
+   the limits bound the cost, not who uses them up. **The captcha (#23) must be live before client accounts are** (RG,
+   2026-12-29). It makes using up the hour slow and costly for a script, not impossible, so #23 also
+   settles what limits a request for a code. The first build story checks the hosted values (#976).
 
 ### On the page
 9. **Listen stays the main button and asks for nothing.** Below it: "Been here on another device? Sign in".
@@ -121,6 +122,7 @@ password. On another device, the same two steps sign them in.**
 - Cleaning up old anonymous users (#135) must leave registered clients alone. They aren't anonymous, so it does.
 
 ## Build order
+0. **#23, the captcha**, and the hosted limits (#976).
 1. **#434, register and sign in by code:** the guard, the engineer check, the landing page, the offer, the name field, the
    header menu, delete account, the Terms.
 2. **Bring along what was done as a guest** (points 14 and 15).
@@ -134,3 +136,4 @@ password. On another device, the same two steps sign them in.**
 | 2026-12-29 | Created. | Spike #961: one person on two devices is two clients. |
 | 2026-12-29 | Accepted by RG as written. The code is tried on real phones with the first build story (#434), not before. PR #975. | A code is the safer choice whatever phones do; phones only decide how smooth typing it feels. |
 | 2026-12-29 | Point 3: the guard recognises the confirming step. Point 8: says plainly that the hourly email limit is shared and can't reserve room for engineers. Point 14: the access that works is kept. PR #975. | Claude review on PR #975. |
+| 2026-12-29 | Point 8 and the build order: the captcha is built before client accounts, not only before the public beta. PR #975. | The Claude review found that the shared email limit can't protect engineers' sign-in; RG chose the captcha first. |
