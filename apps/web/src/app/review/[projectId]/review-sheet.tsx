@@ -65,7 +65,7 @@ export function ReviewSheet({
   };
 
   const sheet = r.single ? null : (
-    <div className="flex flex-col gap-2">
+    <div id="tracks" className="flex scroll-mt-4 flex-col gap-2">
       <div className="overflow-hidden rounded-card border border-line bg-surface">
         <table className="w-full table-fixed border-collapse text-left" aria-label="Tracks">
           <thead className="bg-surface-sunken font-mono text-xs text-subtle">

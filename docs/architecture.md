@@ -149,7 +149,7 @@ There are no other studio or client pages: the old `/songs/*` and `/listen/*` ad
 - **Client's files (#359, ADR 0025):** the review page asks `client_delivery()` for the project's newest delivery and
   shows the Files card leading the page, above the track heading (`components/delivery-files.tsx`, #583): released,
   ready once paid, or withdrawn. On an album the card is a banner (summary, Download all, extra files) and each track
-  downloads from its row in the track list (`FileDownload` in `review-sheet.tsx`, #603); a single keeps its file in the card. Once released (or locked) the player's own Download goes on a version the delivery lists (`isDelivered`) and the review stays one line in the bar
+  downloads from its row in the track list (`FileDownload` in `review-sheet.tsx`, #603), which a line in the banner links to on a phone (#929); a single keeps its file in the card. Once released (or locked) the player's own Download goes on a version the delivery lists (`isDelivered`) and the review stays one line in the bar
   ("Review sent", from `project_review_status.my_verdict`, #624). A client back to a new mix (they reviewed or commented on
   an earlier version, not reviewed the current one: `lib/new-mix-rules.ts`, #927) is told so on the landing, in the player,
   the sheet, the comments and the bar. The link's landing (`app/s/[token]`) says "Your
