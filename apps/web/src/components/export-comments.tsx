@@ -99,7 +99,7 @@ export function ExportComments({
               label="Session tempo (BPM)"
               htmlFor={`${id}-tempo`}
               hintId={`${id}-tempo-hint`}
-              hint="Markers in a MIDI file need one steady tempo. If the song's tempo changes, they drift: use plain text."
+              hint="Markers in a MIDI file need one steady tempo. If the tempo changes along the way, they drift: use plain text."
               error={errors.tempo}
             >
               <Input
