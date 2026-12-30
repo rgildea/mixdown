@@ -418,7 +418,7 @@ server asks the database, which counts it or refuses it, and then sends it with 
 | Who (rolling day or hour) | All together | One address |
 |---|---|---|
 | Engineers, invites included | 35 a day | 5 an hour, 10 a day |
-| Clients (from #434 on) | 15 a day | 3 an hour, 5 a day; the same for one guest |
+| Clients: codes to register or sign in (#434) | 15 a day | 3 an hour, 5 a day; the same for one guest |
 
 The numbers are in `count_sign_in_email`. With the 50 notifications a day of ADR 0014 they make up the 100 emails a day of
 Resend's free plan.
@@ -449,12 +449,16 @@ On since 2026-12-30. How it was turned on, for a new project or after turning it
 | Guest (anonymous) sign-ins, per hour and IP address | 30 | RG, 2026-12-30 |
 
 **If sign-in email stops:** turn the hook off in the dashboard, and set "Emails sent" back to 30 an hour. Supabase then
-sends the email itself again, with the template in its dashboard. The reason is in Vercel's logs for
+sends the email itself again, with the templates in its dashboard. **First check the "Change email address" template there
+is `supabase/templates/email_change.html`** (subject "Your Mixdown code"): Supabase's default holds a link, and a client's
+email must hold only a code (ADR 0034 point 5). A client signing in on a second device then gets the engineers' link, which
+doesn't work for them, until the hook is back on. The reason is in Vercel's logs for
 `/api/auth/send-email`, and in Sentry when our server failed or a day's allowance ran out.
 To let someone in who has used up their share: `delete from private.sign_in_emails where recipient_email = '<address>';`
 
 Locally `npm run db:start` turns the hook on, so a sign-in email needs the app running. Previews keep Supabase's own
-sender, without these limits. Signing in and out a lot locally? `npm run db:clear-emails` starts the counts again.
+sender, without these limits: there a client can register with a code, but signing in on a second device
+emails the engineers' link. Signing in and out a lot locally? `npm run db:clear-emails` starts the counts again.
 
 ## Captcha (ADR 0035, #23)
 Listen (only without a session yet) and Send on `/login` run Cloudflare Turnstile (`src/lib/captcha.ts`,
