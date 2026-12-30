@@ -227,11 +227,11 @@ token_verifications = 30
 # Number of Web3 logins that can be made in a 5 minute interval per IP address.
 web3 = 30
 
-# Configure one of the supported captcha providers: `hcaptcha`, `turnstile`.
-# [auth.captcha]
-# enabled = true
-# provider = "hcaptcha"
-# secret = ""
+# Captcha: on in production only, from its dashboard (ADR 0035). To try it locally: docs/development.md, "Captcha".
+[auth.captcha]
+enabled = false
+provider = "turnstile"
+secret = ""
 
 [auth.email]
 # Allow/disallow the email provider. When false, users can't sign up or sign in with email.

@@ -274,7 +274,9 @@ a magic link sent by email; `npm run invite` makes the account, then sends the f
 email, switched by an `invite` flag set only for that send, #733). Supabase makes the link, and our server decides whether
 the email goes out and sends it (`api/auth/send-email`, `lib/sign-in-email.ts`; ADR 0035, #976); previews send
 `supabase/templates/magic_link.html` instead. Clients never sign in: opening a review link quietly creates an *anonymous* user. The
-session sits in cookies, and `proxy.ts` refreshes it on each request. Invite-only is enforced by a database trigger
+session sits in cookies, and `proxy.ts` refreshes it on each request. Before either (Listen without a session, or Send on
+the login page), the page gets a token from Cloudflare Turnstile and Supabase checks it (`lib/captcha.ts`; ADR 0035, #23;
+production only). Invite-only is enforced by a database trigger
 (`guard_auth_users`), not by a Supabase setting, because anyone can call Supabase's sign-up API directly (ADR 0004).
 Before their first studio page, an engineer accepts the beta Terms at `/welcome` (`app/welcome/`), and again whenever
 the Terms version changes: `getCurrentWorkspace()` (`lib/workspace.ts`) sends them there until they have (ADR 0032, #734).
