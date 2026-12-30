@@ -96,6 +96,9 @@ steps, request, function, parameter or policy to aim at, no limit or number, no 
 own text or the previous review gives such details, don't repeat them. A live weakness from the previous review keeps
 its public wording.
 
+Don't connect it to the PR's code either: "`foo` is built on a function with a live weakness" says which function it is.
+In `summary`, only count them: "One security weakness is already live, named in the findings."
+
 Everything else gets full detail as usual: a weakness that exists only in this PR, because it isn't live yet, and any
 live bug that isn't a security weakness. If a PR makes a live weakness worse, use the short form for all of it.
 
