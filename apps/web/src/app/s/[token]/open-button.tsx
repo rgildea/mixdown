@@ -6,6 +6,7 @@ import { isAuthApiError, isAuthSessionMissingError } from "@supabase/supabase-js
 import { createClient } from "@/lib/supabase/client";
 import { Button, ErrorText, Input } from "@/components/ui";
 import { BusyActions, type BusyStep } from "@/components/busy-block";
+import { useCaptcha } from "@/components/use-captcha";
 import { useRefocusOnError } from "@/components/use-refocus-on-error";
 import { redeemSharedVersion } from "./actions";
 
@@ -18,16 +19,19 @@ export function OpenButton({
   label = "Listen",
   password = false,
   studio = null,
+  captchaKey,
 }: {
   token: string;
   label?: string;
   password?: boolean;
   studio?: string | null;
+  captchaKey: string | null;
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
-  const step: BusyStep | null = pending ? { label: "Opening the mixes…" } : null;
+  const captcha = useCaptcha(captchaKey);
+  const step: BusyStep | null = pending ? { label: captcha.asking ? "Tick the box to go on" : "Opening the mixes…" } : null;
   const [typed, setTyped] = useState("");
   const fieldId = useId();
   const errorId = useId();
@@ -57,12 +61,16 @@ export function OpenButton({
             return;
           }
           if (deadSession) await supabase.auth.signOut({ scope: "local" });
-          const { error: signInError } = await supabase.auth.signInAnonymously();
+          const { error: signInError } = await supabase.auth.signInAnonymously({
+            options: { captchaToken: await captcha.check() },
+          });
           if (signInError) {
             setError(
               signInError.status === 429
                 ? "Too many listening sessions were started from your network. Try again in a few minutes."
-                : "Couldn't start your listening session. Try again.",
+                : signInError.code === "captcha_failed"
+                  ? "We couldn't check your browser. Turn off any ad or content blocker for this page and try again, or open the link in another browser."
+                  : "Couldn't start your listening session. Try again.",
             );
             return;
           }
@@ -137,6 +145,7 @@ export function OpenButton({
             {label}
           </Button>
         </BusyActions>
+        {captcha.box}
       </form>
     );
   }
@@ -148,6 +157,7 @@ export function OpenButton({
           {label}
         </Button>
       </BusyActions>
+      {captcha.box}
       {error && <ErrorText>{error}</ErrorText>}
     </div>
   );
