@@ -27,6 +27,9 @@ the [beta runbook](runbook.md).
    ```bash
    npx playwright install chromium
    ```
+   Again after a pull that upgrades Playwright, which needs a newer browser. A cloud session can't download one: run
+   `scripts/webkit-server.sh`, whose image has Chromium too, and set the `PW_TEST_CONNECT_WS_ENDPOINT` it prints without
+   `E2E_PART`.
 6. Start the app and check it works: open http://localhost:3000, sign in as `dev@example.test`, and
    click the magic link in Mailpit (http://127.0.0.1:55324).
    ```bash
@@ -657,6 +660,8 @@ so they fail fast.
   `dialog.spec.ts` and each test that checks where keyboard focus is in a dialog when it opens, changes step, saves or closes.
   - WebKit can't start with the runner's own libraries, so `scripts/webkit-server.sh` runs it from Playwright's Docker
     image, at the version in `node_modules`, and the tests connect to it.
+  - `page.goto: WebKit encountered an internal error` means WebKit's network process died, not that a page failed. Playwright
+    1.63 shipped a libsoup with a memory bug that did this now and then; 1.66.1 ships the fixed one (#1003, `notes/s23/1003.md`).
   - Measured on 2026-12-24 (one run): the job took 3 min 40 s, of which the 20 tests 1 min 26 s and starting WebKit 20 s. The E2E parts took
     5 min 55 s and 7 min 1 s in that run, so it adds no wait, only runner minutes (free while the repo is public).
   - The "Repeat" job repeats a changed test in Chromium only.
