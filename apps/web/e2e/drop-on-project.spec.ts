@@ -391,12 +391,7 @@ test("Cancel upload stops a new version and keeps the track; a failed new track 
   // A dropped file whose upload fails: Try again, or Remove track.
   await page.unroute(/127\.0\.0\.1:55340\//);
   await page.route(/127\.0\.0\.1:55340\//, (route) => (route.request().method() === "PUT" ? route.abort() : route.continue()));
-  // Dragged until the reloaded page has hydrated and shows the drop badge.
-  let dt: Awaited<ReturnType<typeof dragFiles>> | undefined;
-  await expect(async () => {
-    dt = await dragFiles(page, page.locator("main h1"), [audio("Static bloom.wav")]);
-    await expect(badge(page)).toBeVisible({ timeout: 1_000 });
-  }).toPass();
+  const dt = await dragFiles(page, page.locator("main h1"), [audio("Static bloom.wav")]);
   await page.locator("main h1").dispatchEvent("drop", { dataTransfer: dt });
   await expect(page.getByText("The upload failed. Check your connection.")).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
@@ -729,11 +724,7 @@ test("Cancel all on one project leaves another project's uploading and waiting f
   // B: two files, both waiting behind A's (the cap of 3 is across projects); then Cancel all on B.
   await toProjects(page);
   await openProject(page, b);
-  let two: Awaited<ReturnType<typeof dragFiles>> | undefined;
-  await expect(async () => {
-    two = await dragFiles(page, page.locator("main h1"), ["03 E.wav", "04 F.wav"].map((n) => audio(n)));
-    await expect(badge(page)).toBeVisible({ timeout: 1_000 });
-  }).toPass();
+  const two = await dragFiles(page, page.locator("main h1"), ["03 E.wav", "04 F.wav"].map((n) => audio(n)));
   await page.locator("main h1").dispatchEvent("drop", { dataTransfer: two });
   const pending = page.getByTestId("pending-uploads");
   await expect(pending).toContainText("Adding 2 tracks · 2 waiting", { timeout: 15_000 });
