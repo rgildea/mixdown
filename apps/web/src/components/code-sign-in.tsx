@@ -9,6 +9,7 @@ import { useRefocusOnError } from "@/components/use-refocus-on-error";
 import { Alert, Button, cx, ErrorText, Input } from "@/components/ui";
 import { CLIENT_SIGN_IN_PATH, parseCode, readPendingCode, sendCodeError, typeCodeError, type PendingCode } from "@/lib/client-code-rules";
 import { createClient } from "@/lib/supabase/client";
+import { setVersionEmail } from "@/app/review-actions";
 import { ensureSession, finishGuestHandoff, startGuestHandoff } from "@/app/s/[token]/guest-session";
 
 // The code we're waiting for, so the page is still on that step when a phone drops it while the client is in the mail
@@ -37,7 +38,8 @@ type Behind = { secret: string; late: boolean; pending: PendingCode };
 /**
  * Registering or signing in with an emailed code (ADR 0034 points 5 to 7, 12 and 14), for `SignInSteps` to show: a link's
  * landing (#434), the card after a review and the dialog at the name field (#1008) share it. Typing the code brings along
- * what this browser did as a guest, runs `onSignedIn`, then re-renders the page as that client; it stays busy until then.
+ * what this browser did as a guest, turns on the emails ticked on the card (for its project, wherever the code is typed),
+ * then re-renders the page as that client; it stays busy until then. `onSignedIn` gets why those emails couldn't be turned on.
  * `canSignIn`: false once someone is signed in, which puts the steps back at the start.
  */
 export function useCodeSignIn({
@@ -47,7 +49,7 @@ export function useCodeSignIn({
 }: {
   canSignIn: boolean;
   captchaKey: string | null;
-  onSignedIn?: (pending: PendingCode) => Promise<void> | void;
+  onSignedIn?: (emailError: string | null) => void;
 }) {
   const router = useRouter();
   const captcha = useCaptcha(captchaKey);
@@ -166,8 +168,11 @@ export function useCodeSignIn({
   }
 
   /** The same page, now as this client. The steps stay, busy, until it is here. */
-  async function showSignedIn(pending: PendingCode) {
-    await onSignedIn?.(pending);
+  async function showSignedIn({ email, offer }: PendingCode) {
+    const saved = offer?.updates
+      ? await setVersionEmail({ projectId: offer.projectId, email }).catch(() => ({ ok: false as const, error: "Couldn't reach the server." }))
+      : null;
+    onSignedIn?.(saved && !saved.ok ? saved.error : null);
     start(() => router.refresh());
   }
 

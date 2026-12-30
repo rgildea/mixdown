@@ -1,7 +1,6 @@
 import "client-only";
 
 import { useEffect, useId, useState } from "react";
-import { setVersionEmail } from "@/app/review-actions";
 import { readPending, SignInSteps, useCodeSignIn } from "@/components/code-sign-in";
 import { focusHeading } from "@/components/step-focus";
 import { Button, ErrorText } from "@/components/ui";
@@ -31,7 +30,7 @@ export function useAccountOffer({ projectId, guest, justSent }: { projectId: str
   /* eslint-disable react-hooks/set-state-in-effect -- the browser's storage only exists after hydration */
   useEffect(() => {
     setClosed(readClosed(projectId));
-    setWaiting(readPending()?.offer !== undefined);
+    setWaiting(readPending()?.offer?.projectId === projectId);
   }, [projectId]);
   /* eslint-enable react-hooks/set-state-in-effect */
   return {
@@ -70,12 +69,7 @@ export function AccountOffer({
   const flow = useCodeSignIn({
     canSignIn: true,
     captchaKey,
-    async onSignedIn({ email, offer }) {
-      const saved = offer?.updates
-        ? await setVersionEmail({ projectId, email }).catch(() => ({ ok: false as const, error: "Couldn't reach the server." }))
-        : null;
-      onDone({ emailError: saved && !saved.ok ? saved.error : null });
-    },
+    onSignedIn: (emailError) => onDone({ emailError }),
   });
   const sender = senderName(studio);
   return (
@@ -85,7 +79,7 @@ export function AccountOffer({
         look="card"
         title="Coming back on another device?"
         intro="Sign in or sign up for a free listener account, and your comments and reviews are yours on any phone or computer. There's no password, and you never need it to listen."
-        offer={{ updates }}
+        offer={{ projectId, updates }}
         extra={
           <>
             {canAskUpdates && (

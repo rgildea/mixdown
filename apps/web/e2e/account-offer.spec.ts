@@ -82,6 +82,31 @@ test("a client with an account signs in from the card: the review moves to it, w
   await ctx.close();
 });
 
+test("a code asked for on one project's card, typed on another's link, turns on the first one's emails only", async ({ page, browser }) => {
+  test.slow(); // three browsers
+  const { projectId, ctx, client } = await sharedAlbum(page, browser);
+  const { projectId: otherId, sharePath: other, ctx: otherCtx } = await sharedAlbum(page, browser);
+  await otherCtx.close();
+  await client.goto(other);
+  await client.getByRole("button", { name: "Listen", exact: true }).click();
+  await expect(client).toHaveURL(new RegExp(`/review/${otherId}`));
+  await client.goto(`/review/${projectId}`);
+  await sendReview(client, "J.M.");
+  await card(client).getByRole("checkbox").check();
+  const email = newAddress();
+  const code = await askForCodeIn(card(client), email);
+
+  await client.goto(`/review/${otherId}`);
+  await expect(updatesLine(client)).toBeVisible();
+  await expect(card(client)).toHaveCount(0);
+  await client.goto(other);
+  await typeCodeIn(client, code);
+  await expect(account(client)).toBeVisible();
+  expect(addresses(projectId)).toBe(email);
+  expect(addresses(otherId)).toBe("");
+  await ctx.close();
+});
+
 test("Not now closes the card for good on that project", async ({ page, browser }) => {
   const { ctx, client } = await sharedAlbum(page, browser);
   await sendReview(client, "J.M.");

@@ -2,7 +2,7 @@
 -- e2e/client-account-api.spec.ts tries the secret through the raw API, and client-account.spec.ts the whole path.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(37);
+select plan(39);
 \ir helpers/app_reserves_storage.psql
 
 -- Alice's studio shares Night drive (tracks A and B). Carol has a client account; Gina, Hugo and Ivy are guests.
@@ -141,6 +141,13 @@ select results_eq($$ select id from private.email_outbox where recipient_access_
   'the waiting email comes along, and one about a mix they were already told of is dropped');
 select is((select raw_user_meta_data ->> 'display_name' from auth.users where id = 'c3333333-3333-3333-3333-333333333333'), 'Gina',
   'an account that never gave a name keeps the guest''s');
+
+-- The guest's session, still open somewhere, can hand over again.
+insert into secrets values ('gina again', pg_temp.secret_of('60000000-0000-0000-0000-000000000001'));
+select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
+select is(public.finish_guest_handoff(pg_temp.secret('gina')), false, 'a new secret replaces a used one too');
+select is(public.finish_guest_handoff(pg_temp.secret('gina again')), true, '…and works');
+select pg_temp.logout();
 
 -- ---------- The access that works is kept ----------
 -- 2: both work. 3: the guest's is dead (an old password). 4: the account's is dead. 5: only the guest has any. 6: revoked.
