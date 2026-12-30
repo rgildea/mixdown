@@ -19,19 +19,3 @@ revoke all on function public.remove_track_comments(uuid) from public, anon;
 grant execute on function public.remove_track_comments(uuid) to authenticated;
 comment on function public.remove_track_comments(uuid) is
   'API: a studio member removes every comment on one track; returns how many. Anyone else gets 42501.';
-
-create function public.edit_comment_body(p_comment_id uuid, p_body text)
-returns public.comments
-language plpgsql security definer set search_path = ''
-as $$
-declare
-  c public.comments%rowtype;
-begin
-  update public.comments set body = p_body where id = p_comment_id returning * into c;
-  return c;
-end;
-$$;
-revoke all on function public.edit_comment_body(uuid, text) from public, anon;
-grant execute on function public.edit_comment_body(uuid, text) to authenticated;
-comment on function public.edit_comment_body(uuid, text) is
-  'API: changes the text of one comment.';
