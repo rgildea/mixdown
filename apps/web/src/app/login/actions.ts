@@ -45,8 +45,18 @@ export async function sendMagicLink(_prev: LoginState, formData: FormData): Prom
 
   // Unknown emails get an error from Supabase. Show the same message either way so the form doesn't
   // reveal who has an account. Rate limits are the exception worth surfacing.
-  if (error && error.status === 429) {
-    return { status: "error", message: "Too many attempts. Wait a minute and try again.", email };
+  if (error?.status === 429) {
+    // Supabase's own limits have a code (over_…); our allowances (#976), refused through its hook, don't.
+    const message = error.code?.startsWith("over_")
+      ? "Too many attempts. Wait a minute and try again."
+      : "Too many sign-in emails. Use the last one we sent, or try again later.";
+    return { status: "error", message, email };
+  }
+  // Our own server sends the email (#976), so a failure is ours to say. When our server is
+  // down or too slow, Supabase answers 422 with a hook_… code. An unknown address is a 422 too, with another code.
+  if (error && ((error.status ?? 500) >= 500 || error.code?.startsWith("hook_"))) {
+    console.error("signInWithOtp:", error.status, error.code, error.message);
+    return { status: "error", message: "We couldn't send the email. Try again in a minute.", email };
   }
   if (error) console.warn("signInWithOtp:", error.status, error.code);
 

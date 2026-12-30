@@ -1,6 +1,6 @@
 // Minimal Mailpit API client: https://mailpit.axllent.org/docs/api-v1/
 import { expect, type Cookie, type Page } from "@playwright/test";
-import { lastMagicLink, sessionIsLive } from "./tamper";
+import { adminSql, lastMagicLink, sessionIsLive } from "./tamper";
 
 const MAILPIT = process.env.MAILPIT_URL ?? "http://127.0.0.1:55324";
 const MIN_GAP_MS = 1_100; // Supabase allows one email per user per second (auth.email.max_frequency)
@@ -39,6 +39,9 @@ export async function requestMagicLink(page: Page, email: string, path = "/login
   const wait = (lastMagicLink.get(email) ?? 0) + MIN_GAP_MS - Date.now();
   if (wait > 0) await new Promise((r) => setTimeout(r, wait));
 
+  // Tests ask for far more links than our daily allowances let through (#976), so start from none sent. The test of the
+  // limits has rows of its own (auth.spec.ts), which other workers must leave alone.
+  adminSql("delete from private.sign_in_emails where recipient_email not like 'at-limit-%'");
   await page.goto(path);
   await page.getByLabel("Email").fill(email);
   const seenIds = new Set((await messagesTo(email)).map((m) => m.ID));

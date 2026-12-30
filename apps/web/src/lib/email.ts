@@ -2,7 +2,7 @@ import "server-only";
 import { timingSafeEqual, createHash } from "node:crypto";
 import { createClient as createSupabase } from "@supabase/supabase-js";
 import nodemailer, { type Transporter } from "nodemailer";
-import { env } from "@/lib/env";
+import { env, serverEnv } from "@/lib/env";
 import { siteUrl } from "@/lib/site-url";
 import { trackHref } from "@/lib/project-rules";
 import {
@@ -21,13 +21,7 @@ import {
 import type { Database } from "@/lib/database.types";
 
 // Notification email (ADR 0014, #116). The database decides who gets what (outbox, claim functions gated by the
-// worker key); this module only sends. It's the ONLY module that reads EMAIL_WORKER_KEY and the SMTP settings.
-
-function required(name: string): string {
-  const value = process.env[name];
-  if (!value) throw new Error(`Missing env var ${name}. See apps/web/.env.example.`);
-  return value;
-}
+// worker key); this module only sends, sign-in emails included (lib/sign-in-email.ts). It's the ONLY module that reads EMAIL_WORKER_KEY and the SMTP settings.
 
 /** Constant-time check of the drain route's key header against EMAIL_WORKER_KEY. False when either is missing. */
 export function workerKeyMatches(given: string | null): boolean {
@@ -44,10 +38,10 @@ function smtp(): Transporter {
   const port = Number(process.env.SMTP_PORT ?? 465);
   const user = process.env.SMTP_USER;
   transport = nodemailer.createTransport({
-    host: required("SMTP_HOST"),
+    host: serverEnv("SMTP_HOST"),
     port,
     secure: port === 465,
-    auth: user ? { user, pass: required("SMTP_PASS") } : undefined,
+    auth: user ? { user, pass: serverEnv("SMTP_PASS") } : undefined,
     // Inside the claim's 5-minute lease (ADR 0014).
     connectionTimeout: 60_000,
     greetingTimeout: 60_000,
@@ -57,6 +51,11 @@ function smtp(): Transporter {
 }
 
 type Outgoing = RenderedEmail & { headers?: Record<string, string> };
+
+/** Sends one email, from Mixdown's address. Throws when the mail server doesn't take it. */
+export async function sendEmail(to: string, mail: Outgoing): Promise<void> {
+  await smtp().sendMail({ from: serverEnv("EMAIL_FROM"), to, subject: mail.subject, text: mail.text, html: mail.html, headers: mail.headers });
+}
 
 /**
  * The email for a claimed group, or null when there's nothing left to say. Links go to pages that need sign-in, except a
@@ -98,7 +97,7 @@ function render(g: EmailGroup): Outgoing | null {
  * Never throws: it runs after the drain route has answered.
  */
 export async function drainEmail(limit = 50): Promise<{ sent: number; failed: number; skipped: number }> {
-  const key = required("EMAIL_WORKER_KEY");
+  const key = serverEnv("EMAIL_WORKER_KEY");
   // No session: the worker functions are callable by anon, and the key is the gate. Never the service-role key.
   const db = createSupabase<Database>(env.supabaseUrl(), env.supabaseAnonKey(), {
     auth: { persistSession: false, autoRefreshToken: false },
@@ -135,7 +134,7 @@ export async function drainEmail(limit = 50): Promise<{ sent: number; failed: nu
         await release(g);
         continue;
       }
-      await smtp().sendMail({ from: required("EMAIL_FROM"), to: g.to, subject: mail.subject, text: mail.text, html: mail.html, headers: mail.headers });
+      await sendEmail(g.to, mail);
       const { error: markError } = await db.rpc("email_mark_sent", { p_key: key, p_claim_id: g.claim_id, p_ids: g.outbox_ids });
       if (markError) console.error("email drain: mark sent failed:", markError.code, markError.message);
       sent++;
