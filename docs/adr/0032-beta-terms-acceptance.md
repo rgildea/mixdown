@@ -22,7 +22,7 @@ studio name above the Terms' short version, and one **Agree and continue**; a ve
    older acceptances stay as history.
 2. **Reads:** RLS lets a user read only their own rows. Anonymous users (review-link clients) read nothing.
 3. **Writes only through `public.accept_terms(p_version text)`**, security definer, granted to `authenticated`.
-   It refuses anonymous users (`private.is_engineer()`), refuses a `p_version` that isn't the current version
+   It refuses clients (`private.is_engineer()`: no studio, ADR 0034 point 2), refuses a `p_version` that isn't the current version
    (`private.terms_version()`), and inserts `(auth.uid(), p_version, now())`; accepting again is a no-op that keeps
    the first time. Nobody has insert, update or delete on the table, so the user and the time always come from the
    database: no one can write another user's row, a version that doesn't exist, or an earlier time.
@@ -67,3 +67,4 @@ studio name above the Terms' short version, and one **Agree and continue**; a ve
 | 2026-12-20 | Created. | #734 (first sign-in Terms step, mockup B of #537). |
 | 2026-12-20 | Accepted by the tech lead. | Decision card on PR #827. |
 | 2026-12-20 | After agreeing, the step opens Projects instead of the page the engineer was going to. | Built in PR #827: `getCurrentWorkspace()` doesn't know the page's path, and carrying it would mean a header set in the proxy for one redirect. A first sign-in lands on Projects anyway. |
+| 2026-12-30 | `accept_terms` refuses anyone without a studio, a client account included, not only anonymous users (#1007). | `private.is_engineer()` asks for a studio (ADR 0034 point 2). |

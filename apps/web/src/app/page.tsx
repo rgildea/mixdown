@@ -4,7 +4,7 @@ import Link from "next/link";
 import { ButtonLink, Tag, Wordmark, buttonClasses } from "@/components/ui";
 import { SiteHeader } from "@/components/site-header";
 import { ThemeSwitch } from "@/components/theme-switch";
-import { getSessionUser } from "@/lib/auth";
+import { getSessionUser, isEngineer } from "@/lib/auth";
 import { pageTitle } from "@/lib/project-rules";
 import meters from "./home-meters.jpg";
 
@@ -52,11 +52,11 @@ const lead = "text-[17px] leading-[26px] text-balance text-muted md:text-[19px] 
 /**
  * The public home page (#846, design D; replaced #378's): what Mixdown is, Sign in for invited engineers, an example
  * project, and the way to the source for developers. A signed-in engineer gets the same page with Your projects; no
- * redirect, because an anonymous review-link client is signed in too and `/projects` isn't theirs.
+ * redirect, because a review-link client is signed in too and `/projects` isn't theirs.
  */
 export default async function Home() {
   const user = await getSessionUser();
-  const engineer = user && !user.is_anonymous;
+  const engineer = (await isEngineer()) && user;
   const footerLink = buttonClasses({ variant: "subtle-link", size: "sm" });
 
   return (

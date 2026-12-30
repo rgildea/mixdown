@@ -1,5 +1,6 @@
 import "server-only";
 import type { User } from "@supabase/supabase-js";
+import { isEngineer } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { COMMENT_COLUMNS, type Commenter, type CommentRow } from "@/lib/comment-rules";
 import { assignAvatars, type Avatar } from "@/lib/avatar-rules";
@@ -122,7 +123,7 @@ export async function getMyComments(projectId: string, userId: string): Promise<
 }
 
 export async function getCommenter(user: User | null): Promise<Commenter> {
-  if (user && !user.is_anonymous) return { id: user.id, name: await getProfileName(user.id), kind: "engineer" };
+  if (user && (await isEngineer())) return { id: user.id, name: await getProfileName(user.id), kind: "engineer" };
   const name = user?.user_metadata?.display_name;
   return { id: user?.id ?? null, name: typeof name === "string" ? name : "", kind: "client" };
 }

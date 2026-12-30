@@ -17,7 +17,7 @@ database can't easily constrain it, so it's a poor source for a name the databas
 ## Decision
 1. **`public.profiles`** holds an engineer's display name: one row per non-anonymous user, `user_id` primary
    key, `display_name` 1–80 characters (trimmed). RLS: a user reads, creates and updates only their own row,
-   and anonymous share-link users can't have one (`private.is_engineer()` reads `auth.users.is_anonymous`).
+   and anonymous share-link users can't have one (`private.is_engineer()`: the caller has a studio, ADR 0034 point 2).
    Only `display_name` is writable. The migration copies names engineers already saved in user metadata.
    Clients (anonymous) keep their name in user metadata, as before.
 2. **`comments.author_is_studio`**, a stored boolean set by a `BEFORE INSERT` trigger: true only when the
@@ -48,3 +48,4 @@ database can't easily constrain it, so it's a poor source for a name the databas
 |---|---|---|
 | 2026-11-21 | Created. | #69 (name spoofing found in the PR #68 review) and #70. |
 | 2026-11-21 | Accepted by the tech lead. | Reviewed in PR #98. |
+| 2026-12-30 | `private.is_engineer()` asks for a studio, no longer for an account that isn't anonymous (#1007). | Client accounts have no studio (ADR 0034 point 2). |

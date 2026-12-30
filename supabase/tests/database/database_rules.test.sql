@@ -43,6 +43,7 @@ insert into documented_functions values
   ('private.clear_password_set_at()'),
   ('private.clear_version_emails()'),
   ('private.create_project_studio_notes()'),
+  ('private.create_studio(p_user_id uuid)'),
   ('private.email_drain_tick()'),
   ('private.email_key_ok(p_key text)'),
   ('private.email_review_payload(p_submission_id uuid, p_all boolean)'),
