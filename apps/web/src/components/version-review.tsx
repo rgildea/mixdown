@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useEffect, useEffectEvent, useId, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
+import { createContext, useCallback, useEffect, useEffectEvent, useId, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { Button, ButtonLink, Card, cx, ErrorText, Input, Popover, Switch, tagClasses, Tooltip } from "@/components/ui";
 import { WaveformPlayer } from "@/components/waveform-player";
 import { getPickedVersion, setPickedVersion } from "@/components/picked-version";
@@ -25,6 +25,7 @@ import { FileName } from "@/components/file-name";
 import { LoudnessMatchPanel } from "@/components/loudness-match-panel";
 import { LiveMeter } from "@/components/live-meter";
 import { CommentList } from "@/components/comment-list";
+import { SignInDialog } from "@/components/sign-in-dialog";
 import { useReportCommentCount } from "@/components/comments-link";
 import {
   byTimeline,
@@ -234,6 +235,8 @@ type Props = {
   downloads?: boolean;
   /** The studio's name, for the Preview line (#427); null until it has one. */
   studio?: string | null;
+  /** The client's page (#1008): a guest can sign in from the name field. `guest` is false once they have an account. */
+  signIn?: { guest: boolean; captchaKey: string | null };
 };
 
 /** The playhead, for what's rendered `between` (the review sheet's "Add 1:21" in a track note). */
@@ -289,8 +292,12 @@ export function VersionReview({
   tracks,
   downloads = true,
   studio = null,
+  signIn,
 }: Props) {
   const textRef = useRef<HTMLTextAreaElement>(null);
+  const signInRef = useRef<{ open: () => void }>(null);
+  // Back to the comment that was being written (#1008).
+  const focusText = useCallback(() => textRef.current?.focus({ preventScroll: true }), []);
   // The page's deck (#159, #432): it outlives this player, which a new track or a new upload re-mounts.
   const player = useProjectPlayer();
   const { deck, snapshot, unmatched, tap } = player;
@@ -1002,6 +1009,14 @@ export function VersionReview({
                     className="w-full max-w-xs"
                   />
                   {nameError && <ErrorText>{nameError}</ErrorText>}
+                  {signIn?.guest && (
+                    <p className="text-sm text-subtle">
+                      Commented on another device?{" "}
+                      <Button variant="link" size="sm" onClick={() => signInRef.current?.open()}>
+                        Sign in
+                      </Button>
+                    </p>
+                  )}
                 </div>
               )}
               {drafting && commenter.name && (
@@ -1126,6 +1141,9 @@ export function VersionReview({
                 {posted}
               </p>
             </form>
+          )}
+          {signIn && !commentsOff && (
+            <SignInDialog ref={signInRef} canSignIn={signIn.guest} captchaKey={signIn.captchaKey} onSignedIn={focusText} />
           )}
         </Card>
 

@@ -2,7 +2,7 @@
 -- e2e/client-account-api.spec.ts tries the secret through the raw API, and client-account.spec.ts the whole path.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(36);
+select plan(37);
 \ir helpers/app_reserves_storage.psql
 
 -- Alice's studio shares Night drive (tracks A and B). Carol has a client account; Gina, Hugo and Ivy are guests.
@@ -117,9 +117,11 @@ insert into private.email_outbox (id, kind, recipient_access_user_id, project_id
 select notify_token as gina_token from public.project_access where user_id = '60000000-0000-0000-0000-000000000001' and project_id = pg_temp.p(1) \gset
 select pg_temp.login_as('c3333333-3333-3333-3333-333333333333');
 select is(public.finish_guest_handoff(pg_temp.secret('gina')), true, 'the account hands the secret back');
-select is(public.finish_guest_handoff(pg_temp.secret('gina')), false, 'it works once');
+select is(public.finish_guest_handoff(pg_temp.secret('gina')), true, 'trying again after a lost answer still says it worked');
 select lives_ok($$ select public.edit_comment(pg_temp.c('Gina'), 'Snare up 1 dB') $$, 'the comment is the account''s to edit');
 select throws_ok($$ select public.edit_comment(pg_temp.c('Hugo'), 'x') $$, '42501', null, 'another guest''s isn''t');
+select pg_temp.login_as('a1111111-1111-1111-1111-111111111111');
+select is(public.finish_guest_handoff(pg_temp.secret('gina')), false, 'another account can''t use it again');
 select pg_temp.logout();
 select is((select author_name || ':' || (resolved_by = 'c3333333-3333-3333-3333-333333333333') from public.comments where id = pg_temp.c('Gina')),
   'Gina:true', 'it keeps the name it was posted under, and who resolved it');

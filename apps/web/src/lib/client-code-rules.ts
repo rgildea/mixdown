@@ -17,9 +17,10 @@ export function parseCode(typed: string): string | null {
 
 /**
  * A code that was sent and not typed yet. `type` is Supabase's name for it: `email_change` registers the guest who
- * asked, `email` signs in to the account that has the address.
+ * asked, `email` signs in to the account that has the address. `offer`: it was asked for on the card after a review
+ * (#1008), with whether they also want emails about the project, so a reload brings the card back.
  */
-export type PendingCode = { email: string; type: "email_change" | "email"; sentAt: number };
+export type PendingCode = { email: string; type: "email_change" | "email"; sentAt: number; offer?: { updates: boolean } };
 
 /** Reads a stored PendingCode back; null when there's none, it isn't one, or its code no longer works. */
 export function readPendingCode(raw: string | null, now: number): PendingCode | null {
@@ -27,7 +28,8 @@ export function readPendingCode(raw: string | null, now: number): PendingCode | 
   try {
     const p = JSON.parse(raw) as Partial<PendingCode> | null;
     if (typeof p?.email !== "string" || (p.type !== "email_change" && p.type !== "email") || typeof p.sentAt !== "number") return null;
-    return now - p.sentAt < CODE_LASTS_MS ? { email: p.email, type: p.type, sentAt: p.sentAt } : null;
+    if (now - p.sentAt >= CODE_LASTS_MS) return null;
+    return { email: p.email, type: p.type, sentAt: p.sentAt, ...(p.offer && { offer: { updates: p.offer.updates === true } }) };
   } catch {
     return null;
   }
@@ -54,5 +56,8 @@ export function sendCodeError({ status, code }: AuthFailure): string {
 export function typeCodeError({ status, code }: AuthFailure): string {
   if (status === 429) return "Too many attempts. Wait a minute and try again.";
   if (code === "otp_expired") return "That code doesn't work. Check it, or send a new one.";
-  return "Couldn't reach the server. Try again.";
+  // No answer, or one from something in front of the server. Any other refusal is about this code: another guest
+  // registered the address first, say, and a new code then signs in to that account (#1008).
+  if (!status || status === 502 || status === 503 || status === 504) return "Couldn't reach the server. Try again.";
+  return "That code didn't work. Send a new one.";
 }

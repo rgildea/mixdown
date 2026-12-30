@@ -46,9 +46,18 @@ export async function startGuestHandoff(supabase: ReturnType<typeof createClient
   throw new Error(`start_guest_handoff: ${error.code} ${error.message}`);
 }
 
-/** Once signed in: hands the secret back. False when it couldn't be, so the same secret can be tried again. */
-export async function finishGuestHandoff(supabase: ReturnType<typeof createClient>, secret: string): Promise<boolean> {
-  const { error } = await supabase.rpc("finish_guest_handoff", { p_secret: secret });
-  if (error) console.warn("finish_guest_handoff:", error.code, error.message);
-  return !error;
+/**
+ * Once signed in: hands the secret back. "failed" can be tried again with the same secret. "late" can't: 10 minutes have
+ * passed, or another tab asked for a new one, and the work stays the guest's (#1008).
+ */
+export async function finishGuestHandoff(
+  supabase: ReturnType<typeof createClient>,
+  secret: string,
+): Promise<"done" | "failed" | "late"> {
+  const { data, error } = await supabase.rpc("finish_guest_handoff", { p_secret: secret });
+  if (error) {
+    console.warn("finish_guest_handoff:", error.code, error.message);
+    return "failed";
+  }
+  return data ? "done" : "late";
 }

@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import type { Metadata } from "next";
 import { createClient } from "@/lib/supabase/server";
 import { getSessionUser } from "@/lib/auth";
+import { captchaKey } from "@/lib/env";
 import { presignPlayback } from "@/lib/r2";
 import { VersionCard } from "@/components/version-card";
 import { ProjectPlayer, type NextTrack } from "@/components/project-player";
@@ -72,6 +73,9 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
     if (token) redirect(`/s/${token}`);
     notFound();
   }
+
+  // No account yet (#1008): offered one after a review, and asked at the name field.
+  const signIn = { guest: !user.email, captchaKey: captchaKey() };
 
   const tracks = sortTracks(project.tracks);
   const open = pickTrack(
@@ -178,7 +182,7 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
   // The track sheet, between the player and the comments (#20; tags only since #624). On a single there's no sheet.
   const sheet = (
     <ReviewSheet
-      projectTitle={project.title}
+      signIn={signIn}
       checksumsOnRecord={files.state === "released" && files.checksumsOnRecord}
       versionEmail={!membership.data && emailStatus.data ? { email: emailStatus.data.email, atCap: emailStatus.data.at_cap } : null}
     />
@@ -313,6 +317,7 @@ export default async function ReviewPage({ params, searchParams }: PageProps<"/r
               versions={track.versions.map((x) => ({ ...x, client_preview: audioOf.get(x.id)?.source !== "original" }))}
               downloads={downloads}
               studio={studio}
+              signIn={signIn}
               initialVersionId={version.id}
               currentVersionId={current?.id ?? version.id}
               canSetCurrent={false}
