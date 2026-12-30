@@ -2,6 +2,7 @@
 --
 -- finish_guest_handoff deleted a used secret, so a retry after a lost answer and a retry after the 10 minutes both got
 -- false, and the page couldn't say which. A used secret now stays, with the account that used it, until either user goes.
+-- A secret now lasts 24 hours, so someone who comes back to Try again later still gets their work.
 -- The two functions are otherwise as in 20261230160000_guest_handoff.sql.
 
 alter table private.guest_handoffs add column used_by uuid references auth.users (id) on delete cascade;
@@ -21,13 +22,13 @@ begin
     raise exception 'Only a guest can hand over their work' using errcode = '42501';
   end if;
   insert into private.guest_handoffs (guest_id, secret_hash, expires_at)
-  values (uid, extensions.digest(secret, 'sha256'), now() + interval '10 minutes')
+  values (uid, extensions.digest(secret, 'sha256'), now() + interval '24 hours')
   on conflict (guest_id) do update set secret_hash = excluded.secret_hash, expires_at = excluded.expires_at, used_by = null;
   return secret;
 end;
 $$;
 comment on function public.start_guest_handoff() is
-  'A guest about to sign in gets a one-time secret, good for 10 minutes, that finish_guest_handoff takes. Only its hash is kept. Refuses (42501) anyone but a guest. ADR 0034 point 14, #978. See docs/database.md.';
+  'A guest about to sign in gets a one-time secret, good for 24 hours, that finish_guest_handoff takes. Only its hash is kept. Refuses (42501) anyone but a guest. ADR 0034 point 14, #978. See docs/database.md.';
 
 create or replace function public.finish_guest_handoff(p_secret text)
 returns boolean

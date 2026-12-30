@@ -2,7 +2,7 @@
 -- e2e/client-account-api.spec.ts tries the secret through the raw API, and client-account.spec.ts the whole path.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(39);
+select plan(40);
 \ir helpers/app_reserves_storage.psql
 
 -- Alice's studio shares Night drive (tracks A and B). Carol has a client account; Gina, Hugo and Ivy are guests.
@@ -96,6 +96,7 @@ insert into secrets values ('replaced', pg_temp.secret_of('60000000-0000-0000-00
 insert into secrets values ('gina', pg_temp.secret_of('60000000-0000-0000-0000-000000000001'));
 insert into secrets values ('late', pg_temp.secret_of('60000000-0000-0000-0000-000000000002'));
 select is((select count(*)::int from private.guest_handoffs where encode(secret_hash, 'hex') = pg_temp.secret('gina')), 0, 'only a hash is kept');
+select is((select expires_at from private.guest_handoffs where guest_id = '60000000-0000-0000-0000-000000000002'), now() + interval '24 hours', 'a secret lasts 24 hours');
 update private.guest_handoffs set expires_at = now() where guest_id = '60000000-0000-0000-0000-000000000002';
 
 select pg_temp.login_as('60000000-0000-0000-0000-000000000002');

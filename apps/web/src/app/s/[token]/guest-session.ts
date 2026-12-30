@@ -47,7 +47,7 @@ export async function startGuestHandoff(supabase: ReturnType<typeof createClient
 }
 
 /**
- * Once signed in: hands the secret back. "failed" can be tried again with the same secret. "late" can't: 10 minutes have
+ * Once signed in: hands the secret back. "failed" can be tried again with the same secret. "late" can't: 24 hours have
  * passed, or another tab asked for a new one, and the work stays the guest's (#1008).
  */
 export async function finishGuestHandoff(

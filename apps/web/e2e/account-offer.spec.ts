@@ -201,7 +201,7 @@ test("Try again counts a first try that worked, and says so plainly when it's to
   expect(guest).not.toBe(id);
   await ctx.close();
 
-  // Another device: the first try fails, and the second comes after the 10 minutes.
+  // Another device: the first try fails, and the second comes after the 24 hours.
   const { ctx: phoneCtx, page: phone } = await clientPage(browser);
   await phone.goto(sharePath);
   await phone.getByRole("button", { name: "Listen", exact: true }).click();
