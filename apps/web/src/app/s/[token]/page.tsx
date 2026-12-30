@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { ButtonLink } from "@/components/ui";
 import { ReviewMessagePage } from "@/components/review-header";
-import { getSessionUser } from "@/lib/auth";
+import { getSessionUser, isEngineer } from "@/lib/auth";
 import { captchaKey } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
 import { SHARE_TOKEN } from "@/lib/share-token";
@@ -226,7 +226,7 @@ export default async function SharePage({ params }: PageProps<"/s/[token]">) {
   const user = await getSessionUser();
   const supabase = await createClient();
 
-  if (user && !user.is_anonymous) {
+  if (user && (await isEngineer())) {
     // RLS lets studio members (and only them) read their projects' links, so a row means "your own link".
     const { data: own, error } = await supabase
       .from("share_links")
@@ -285,7 +285,7 @@ export default async function SharePage({ params }: PageProps<"/s/[token]">) {
   const { landing, studio, project } = await linkLanding(token, Boolean(user));
   if (landing.state === "closed") return <ClosedLink closesAt={landing.closesAt} />;
   if (landing.state === "gone") return <InactiveLink />;
-  // A returning client (an anonymous session with a live grant): welcome back, or the files are out (#583, #619).
+  // A returning client (a session with a live grant): welcome back, or the files are out (#583, #619).
   const returning = user ? await ReturningLanding({ token, userId: user.id, studio, closesAt: landing.closesAt }) : null;
   if (returning) return returning;
   return (

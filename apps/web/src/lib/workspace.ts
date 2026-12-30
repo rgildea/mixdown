@@ -1,13 +1,11 @@
 import "server-only";
 import { cache } from "react";
-import { notFound, redirect } from "next/navigation";
+import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentUser, getStudio } from "@/lib/auth";
 import { isUuid } from "@/lib/comment-rules";
+import type { Workspace } from "@/lib/studio";
 import { TERMS_VERSION } from "@/lib/terms";
-
-/** `name` is the studio name clients see (#80), null until the owner sets it. `role` is the user's own: only an owner may name the studio (ADR 0012). */
-export type Workspace = { id: string; name: string | null; role: string };
 
 /**
  * The current user's workspace, for every studio page (and the actions that read it): also the beta Terms gate (ADR 0032, #734). An
@@ -34,23 +32,13 @@ export const getTermsState = cache(async (): Promise<"current" | "older" | "none
 
 /**
  * The current user's workspace without the Terms gate: only for /welcome, which saves the studio name before the
- * Terms are accepted. v1 assumes one per user: the personal workspace created by the on_auth_user_created trigger
- * (ADR 0004). A switcher for multiple workspaces is on the Later list.
+ * Terms are accepted. Without a studio, a redirect to /login (as getCurrentUser). A switcher for multiple workspaces is
+ * on the Later list.
  */
 export const getOwnWorkspace = cache(async (): Promise<Workspace> => {
-  const user = await getCurrentUser();
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("workspace_members")
-    .select("role, workspace:workspaces (id, name)")
-    .eq("user_id", user.id)
-    .order("created_at", { ascending: true })
-    .limit(1)
-    .maybeSingle();
-
-  if (error) throw error;
-  if (!data?.workspace) notFound(); // e.g. a client account without a studio: 404, not a 500
-  return { ...data.workspace, role: data.role };
+  const studio = await getStudio();
+  if (!studio) redirect("/login");
+  return studio;
 });
 
 /**

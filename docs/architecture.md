@@ -278,6 +278,8 @@ session sits in cookies, and `proxy.ts` refreshes it on each request. Before eit
 the login page), the page gets a token from Cloudflare Turnstile and Supabase checks it (`lib/captcha.ts`; ADR 0035, #23;
 production only). Invite-only is enforced by a database trigger
 (`guard_auth_users`), not by a Supabase setting, because anyone can call Supabase's sign-up API directly (ADR 0004).
+An engineer is someone with a studio, not anyone with an account: `isEngineer()` in the app, `private.is_engineer()` in the
+database (ADR 0034 point 2, #1007).
 Before their first studio page, an engineer accepts the beta Terms at `/welcome` (`app/welcome/`), and again whenever
 the Terms version changes: `getCurrentWorkspace()` (`lib/workspace.ts`) sends them there until they have (ADR 0032, #734).
 A first sign-in then lands on Projects with the New project dialog open (`/projects?new`, #833).

@@ -3,6 +3,7 @@ import { isAuthApiError, isAuthSessionMissingError } from "@supabase/supabase-js
 import { NextResponse, type NextRequest } from "next/server";
 import { env } from "@/lib/env";
 import type { Database } from "@/lib/database.types";
+import { readStudio } from "@/lib/studio";
 
 const PROTECTED_PREFIXES = ["/projects", "/welcome"];
 
@@ -31,7 +32,8 @@ export async function updateSession(request: NextRequest) {
 
   // Don't put code between createServerClient and getClaims: it triggers the refresh.
   const { data } = await supabase.auth.getClaims();
-  // Anonymous share-link clients (ADR 0005) have a session but are NOT signed in as engineers.
+  // A guest without an account (ADR 0005) has a session but isn't signed in. This is the cheap check, from the token:
+  // whether an account has a studio is a database read, left to the pages (getCurrentUser) and to /login below.
   const signedIn = Boolean(data?.claims?.sub) && !data?.claims?.is_anonymous;
   const { pathname, search } = request.nextUrl;
 
@@ -53,7 +55,8 @@ export async function updateSession(request: NextRequest) {
     // expires (#167). Ask Auth before bouncing a /login visit. For an ended session (`session_not_found`), getUser()
     // itself removes the session (AuthSessionMissingError); other rejections (e.g. a deleted user) are cleared here.
     const { data: userData, error } = await supabase.auth.getUser();
-    if (userData.user && !userData.user.is_anonymous) return redirectTo("/projects");
+    // Only an engineer goes on. An account without a studio stays here: the pages sent it, and would again (#1007).
+    if (userData.user && (await readStudio(supabase, userData.user))) return redirectTo("/projects");
     const rejected =
       isAuthSessionMissingError(error) || (isAuthApiError(error) && [401, 403, 404].includes(error.status ?? 0));
     if (rejected) {

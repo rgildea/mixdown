@@ -2,7 +2,7 @@
 
 import { refresh } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { getSessionUser } from "@/lib/auth";
+import { getSessionUser, isEngineer } from "@/lib/auth";
 import { checkComment, checkCommentChange, COMMENT_COLUMNS, isUuid, reviewerName, type CommentResult } from "@/lib/comment-rules";
 
 // Posting, editing, resolving, reopening and deleting a comment (#46, ADR 0013), as Server Actions that save and call
@@ -26,7 +26,8 @@ export async function postComment(input: unknown): Promise<CommentResult> {
 
   // A client's first name is theirs for good (#634): their comments and reviews never show two names.
   const savedName = user.user_metadata?.display_name;
-  const authorName = user.is_anonymous ? reviewerName(savedName, c.authorName) : c.authorName;
+  const engineer = await isEngineer();
+  const authorName = engineer ? c.authorName : reviewerName(savedName, c.authorName);
 
   const supabase = await createClient();
   const { data, error } = await supabase
@@ -72,8 +73,8 @@ export async function postComment(input: unknown): Promise<CommentResult> {
   // Remember the name (used from then on). Best effort: the comment is saved.
   // Engineers keep it in their profile (ADR 0011): the first comment creates the profile, and after that
   // the composer posts the profile's name. `on conflict do nothing`, so an existing profile is left alone
-  // without a failed insert on every comment (PR #98 review). Clients (anonymous) keep their first one in user metadata.
-  if (!user.is_anonymous) {
+  // without a failed insert on every comment (PR #98 review). Clients keep their first one in user metadata.
+  if (engineer) {
     const { error: nameError } = await supabase
       .from("profiles")
       .upsert({ display_name: c.authorName }, { onConflict: "user_id", ignoreDuplicates: true });
