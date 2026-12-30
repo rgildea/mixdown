@@ -187,8 +187,9 @@ There are no other studio or client pages: the old `/songs/*` and `/listen/*` ad
 - **Client access:** the studio makes a link → the client opens `/s/{token}` → an anonymous session redeems it into a
   `project_access` grant, checked live on every read (ADR 0005, 0020).
 - **Client account (ADR 0034, #434):** on the landing, address → code by email → code typed → the landing again, signed
-  in, then Listen as before. Their name at the end of the header opens Sign out on this device and Delete account
-  (`components/client-menu.tsx`, `delete_client_account`).
+  in, then Listen as before. When they already had an account, what this browser did as a guest moves to it
+  (`start_guest_handoff` before the code is checked, `finish_guest_handoff` after, #978). Their name at the end of
+  the header opens Sign out on this device and Delete account (`components/client-menu.tsx`, `delete_client_account`).
 
 ## Where rules live
 
