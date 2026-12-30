@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { audio, dragFiles, text } from "./drag";
 import { signIn } from "./mailpit";
 import { wav } from "./share";
 import { addTrack, newProject, openNewProject, TRACK_URL } from "./projects";
@@ -8,25 +9,6 @@ import { pickedUp } from "./reorder";
 // Drop files to start a project (#328, mockup A): one track per file, titled from the file name, in file-name order,
 // reorderable, then uploaded in the project's rows (#351) with a Try again per file. Title rules' edge cases: unit/track-file-rules.
 
-type Drop = { name: string; type: string; base64: string };
-const audio = (name: string, seconds = 1): Drop => ({ name, type: "audio/wav", base64: wav(seconds).toString("base64") });
-const text = (name: string): Drop => ({ name, type: "text/plain", base64: Buffer.from("not audio").toString("base64") });
-
-/** Drags files from "the desktop" over the page (dragenter, dragover); returns the DataTransfer to drop. */
-async function dragFiles(page: Page, files: Drop[]) {
-  const dataTransfer = await page.evaluateHandle((files) => {
-    const dt = new DataTransfer();
-    for (const f of files) {
-      const bytes = Uint8Array.from(atob(f.base64), (c) => c.charCodeAt(0));
-      dt.items.add(new File([bytes], f.name, { type: f.type }));
-    }
-    return dt;
-  }, files);
-  await page.dispatchEvent("main", "dragenter", { dataTransfer, clientX: 400, clientY: 300 });
-  await page.dispatchEvent("main", "dragover", { dataTransfer, clientX: 400, clientY: 300 });
-  return dataTransfer;
-}
-
 const fileRows = (page: Page) => page.getByRole("list", { name: "Tracks" }).getByRole("listitem");
 const titleOf = (page: Page, file: string) => fileRows(page).filter({ has: page.getByText(file, { exact: false }) }).getByRole("textbox");
 
@@ -35,7 +17,7 @@ test("files dropped on Projects open New project with one track each, in file-na
   await page.goto("/projects");
   await expect(page.getByText("Drop mixes here to start a project, or on a project to add tracks.")).toBeVisible();
 
-  const dt = await dragFiles(page, [audio("10 Outro.wav"), text("notes.txt"), audio("01 Headlights.wav"), audio("2 - Overpass.wav")]);
+  const dt = await dragFiles(page, page.locator("main"), [audio("10 Outro.wav"), text("notes.txt"), audio("01 Headlights.wav"), audio("2 - Overpass.wav")]);
   await expect(page.getByTestId("new-project-slot")).toHaveText("Drop to start a new project · 4 files");
   await expect(page.getByText("New project · 4 files", { exact: true })).toBeVisible(); // the badge by the pointer
   await page.dispatchEvent("main", "drop", { dataTransfer: dt });
@@ -60,7 +42,7 @@ test("files dropped on Projects open New project with one track each, in file-na
   await expect(page.getByRole("button", { name: "Move Headlights", exact: true })).toBeFocused();
 
   // The dialog takes drops too: new files go after the listed ones.
-  const more = await dragFiles(page, [audio("03 Coda.wav")]);
+  const more = await dragFiles(page, page.locator("main"), [audio("03 Coda.wav")]);
   await page.dispatchEvent("main", "drop", { dataTransfer: more });
   await expect(fileRows(page)).toHaveCount(4);
   await expect(fileRows(page).last()).toHaveAttribute("aria-label", "03 Coda.wav");

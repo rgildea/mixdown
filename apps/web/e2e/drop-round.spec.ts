@@ -28,7 +28,7 @@ async function album(page: Page, titles: string[]) {
 async function dropOnPage(page: Page, files: Drop[]) {
   const heading = page.locator("main h1");
   const dataTransfer = await dragFiles(page, heading, files);
-  await expect(page.getByTestId("drop-badge")).toBeVisible(); // a drop sent sooner can arrive before its own dragenter
+  await expect(page.getByTestId("drop-badge")).toBeVisible();
   await heading.dispatchEvent("drop", { dataTransfer });
   await expect(page.getByTestId("drop-badge")).toHaveCount(0);
 }
