@@ -113,7 +113,7 @@ Not tried: Supabase backups exist only on hosted projects, so nothing here ran o
 
 ## Cloudflare's check is down
 Nobody new can open a review link or sign in while the captcha can't run (ADR 0035): they read "We couldn't check your
-browser". Clients who have listened before and engineers who are signed in carry on.
+browser", or "Couldn't start your listening session" when only Supabase can't reach Cloudflare. Clients who have listened before and engineers who are signed in carry on.
 1. Check it isn't one person's content blocker: try a review link in a private window, and look at
    [Cloudflare's status page](https://www.cloudflarestatus.com/) for Turnstile.
 2. Supabase dashboard (`mixdown-dev`) → Authentication → Attack Protection: turn **Enable Captcha protection** off and save. No
