@@ -53,7 +53,7 @@ password. On another device, the same two steps sign them in.**
    #976, before the first build story (#434).
 
 ### On the page
-9. **Listen stays the main button and asks for nothing.** Below it: "Been here on another device? Sign in".
+9. **Listen stays the main button and asks for nothing.** Below it: "Sign in or sign up for a free listener account".
 10. **The offer comes after a review is sent,** as one card that takes the place of today's "Want to hear when the next
     version is up?". Not now closes it for good on that project. After that, and for someone who only comments, the
     quiet line under the track list stays.
@@ -139,3 +139,4 @@ password. On another device, the same two steps sign them in.**
 | 2026-12-29 | Point 8 and the build order: the captcha is built before client accounts, not only before the public beta. PR #975. | The Claude review found that the shared email limit can't protect engineers' sign-in; RG chose the captcha first. |
 | 2026-12-29 | Point 8: the captcha covers Listen and the login page too, the hosted values are checked in #976 before #434, and ADR 0035 adds our own limits on sign-in email. | Two wording findings from the review of PR #975, and the captcha record for #23. |
 | 2026-12-30 | Point 3, as built: the confirming step is recognised at commit, by the sign-in with a one-time code that the same transaction records. If Supabase ever stops recording it there, registering is refused. Consequences: our server sends the emails, so the hosted templates are only the fallback. PR for #434. | The row updates are the same with "Confirm email" off, where no code is typed. #976 moved sign-in email to our server. |
+| 2026-12-30 | Point 9: the line under Listen says "Sign in or sign up for a free listener account", where it said "Been here on another device? Sign in". | RG's wording: the old line didn't say that a new client can make an account there. |

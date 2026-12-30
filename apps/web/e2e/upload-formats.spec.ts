@@ -43,7 +43,7 @@ for (const file of ["tone-5s.flac", "tone-5s.aac", "tone-5s.m4a"]) {
     const { sharePath } = await createProjectLink(page);
     const { ctx, page: client } = await clientPage(browser);
     await client.goto(sharePath);
-    await client.getByRole("button", { name: "Listen" }).click();
+    await client.getByRole("button", { name: "Listen", exact: true }).click();
     await expect(client).toHaveURL(/\/review\//);
     await expect(client.getByTestId("playback-tag")).toHaveText(TAG[file]);
     await plays(client);

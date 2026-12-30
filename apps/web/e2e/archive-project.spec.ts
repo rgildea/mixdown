@@ -57,7 +57,7 @@ test("the engineer archives a project: it leaves the list, the client's link sti
   // The client's link keeps working.
   const { ctx, page: client } = await clientPage(browser);
   await client.goto(sharePath);
-  await client.getByRole("button", { name: "Listen" }).click();
+  await client.getByRole("button", { name: "Listen", exact: true }).click();
   await expect(client).toHaveURL(/\/review\//);
   await expect(client.getByRole("region", { name: "Mix" })).toBeVisible();
   await expect(client.getByText(/Archived/)).toHaveCount(0);
@@ -98,7 +98,7 @@ test("a client, another studio and a cross-origin request can't archive a projec
 
   const { ctx, page: client } = await clientPage(browser);
   await client.goto(sharePath);
-  await client.getByRole("button", { name: "Listen" }).click();
+  await client.getByRole("button", { name: "Listen", exact: true }).click();
   await expect(client).toHaveURL(/\/review\//);
   // A client can't reach the action: only studio pages use project-actions.ts, and the proxy sends a client
   // from them to /login (posted to their own review page, Next answers `{}`). This proves the proxy; the database's refusal is in pgTAP.

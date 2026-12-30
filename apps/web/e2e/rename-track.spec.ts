@@ -87,7 +87,7 @@ test("the engineer renames tracks inline, and the client's link shows the new na
   // The client's review link shows the new names.
   const { ctx, page: client } = await clientPage(browser);
   await client.goto(sharePath);
-  await client.getByRole("button", { name: "Listen" }).click();
+  await client.getByRole("button", { name: "Listen", exact: true }).click();
   await expect(client).toHaveURL(/\/review\//);
   await expect(client.getByText(`Night drive (alt) ${stamp}`).first()).toBeVisible();
   await expect(client.getByText(`Long way round ${stamp}`).first()).toBeVisible();
@@ -111,7 +111,7 @@ test("a client, another studio and a cross-origin request can't rename a track",
 
   const { ctx, page: client } = await clientPage(browser);
   await client.goto(sharePath);
-  await client.getByRole("button", { name: "Listen" }).click();
+  await client.getByRole("button", { name: "Listen", exact: true }).click();
   await expect(client).toHaveURL(/\/review\//);
   // A client can't reach the action: only studio pages use project-actions.ts, and the proxy sends a client
   // from them to /login (posted to their own review page, Next answers `{}`). This proves the proxy; the database's refusal is in pgTAP.

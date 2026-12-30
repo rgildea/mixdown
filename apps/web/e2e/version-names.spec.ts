@@ -72,7 +72,7 @@ test("a version is named from its file, renamed in Manage versions, and the clie
   // The client sees the names and never a file name.
   const { ctx, page: client } = await clientPage(browser);
   await client.goto(sharePath);
-  await client.getByRole("button", { name: "Listen" }).click();
+  await client.getByRole("button", { name: "Listen", exact: true }).click();
   await expect(client).toHaveURL(/\/review\//);
   await expect(picker(client)).toHaveAccessibleName(/^Mix version: v2 Vocal up 1 dB Current/);
   await picker(client).click();
@@ -105,7 +105,7 @@ test("a client, another studio, a cross-origin request and a bad name can't rena
 
   const { ctx, page: client } = await clientPage(browser);
   await client.goto(sharePath);
-  await client.getByRole("button", { name: "Listen" }).click();
+  await client.getByRole("button", { name: "Listen", exact: true }).click();
   await expect(client).toHaveURL(/\/review\//);
   // A client can't reach the action: Next serves it only on the studio's project page, which sends a client to /login,
   // and their own page doesn't use it. RLS refuses them too (pgTAP).

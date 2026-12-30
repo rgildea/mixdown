@@ -53,7 +53,7 @@ test("two measured versions: matched by default, the loudest stays at 0 dB, audi
   const ctx = await browser.newContext();
   const client = await ctx.newPage();
   await client.goto(sharePath);
-  await client.getByRole("button", { name: "Listen" }).click();
+  await client.getByRole("button", { name: "Listen", exact: true }).click();
   await expect(client).toHaveURL(/\/review\//);
   await expect(matchReadout(client)).toContainText(formatGainDb(gains![v2.id]));
   await matchReadout(client).click();

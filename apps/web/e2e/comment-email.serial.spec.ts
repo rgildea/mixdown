@@ -40,7 +40,7 @@ test("a client's comments reach the engineer as one email after the window", asy
 
   const { ctx, page: client } = await clientPage(browser);
   await client.goto(sharePath);
-  await client.getByRole("button", { name: "Listen" }).click();
+  await client.getByRole("button", { name: "Listen", exact: true }).click();
   await expect.poll(() => client.locator("audio").evaluate((a: HTMLAudioElement) => a.duration)).toBeGreaterThan(5);
   const post = async (at: number | null, text: string) => {
     if (at !== null) await client.locator("audio").evaluate((a: HTMLAudioElement, s) => (a.currentTime = s), at);

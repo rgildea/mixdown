@@ -51,7 +51,7 @@ test("a client's review emails the studio; the review that approves the last tra
   // The client approves A and requests changes on B.
   const { ctx, page: client } = await clientPage(browser);
   await client.goto(sharePath);
-  await client.getByRole("button", { name: "Listen" }).click();
+  await client.getByRole("button", { name: "Listen", exact: true }).click();
   // The open track's verdict is in the player (#624): A first, then B from the sheet.
   await client.getByRole("group", { name: `Your review of ${a}` }).getByRole("button", { name: "Approve", exact: true }).click();
   await sheet(client).getByRole("row", { name: b, exact: true }).getByRole("link", { name: b }).click();
@@ -138,7 +138,7 @@ test("a client who comments on two tracks and then reviews both sends the studio
 
   const { ctx, page: client } = await clientPage(browser);
   await client.goto(sharePath);
-  await client.getByRole("button", { name: "Listen" }).click();
+  await client.getByRole("button", { name: "Listen", exact: true }).click();
   const comment = async (text: string) => {
     await client.getByLabel("Comment", { exact: true }).focus();
     const name = client.getByLabel("Your name");

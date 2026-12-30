@@ -69,7 +69,7 @@ test("two guests review a 2-track project; a new mix, also approved, and withdra
   // Guest 1: approve A, request changes on B. B needs a comment on B (#292, #637; the note doesn't count).
   const g1 = await clientPage(browser);
   await g1.page.goto(sharePath);
-  await g1.page.getByRole("button", { name: "Listen" }).click();
+  await g1.page.getByRole("button", { name: "Listen", exact: true }).click();
   await expect(sheet(g1.page)).toBeVisible();
   await expect(bar(g1.page).getByTestId("review-counts")).toHaveText("2 to goApprove all");
   // Nothing picked and no note: Send says what's missing (#631), beside the note.
@@ -208,7 +208,7 @@ test("two guests review a 2-track project; a new mix, also approved, and withdra
   // Guest 2: Approve all, in the bar. A is already approved, so theirs is "also approved".
   const g2 = await clientPage(browser);
   await g2.page.goto(sharePath);
-  await g2.page.getByRole("button", { name: "Listen" }).click();
+  await g2.page.getByRole("button", { name: "Listen", exact: true }).click();
   await expect(row(g2.page, a)).toContainText("ApprovedJ.M.");
   await bar(g2.page).getByRole("button", { name: "Approve all" }).click();
   await expect(pick(g2.page, a, "Approve")).toHaveAttribute("aria-pressed", "true");
@@ -299,7 +299,7 @@ test("a single shows the overall note above its player, without change requests 
 
   const g = await clientPage(browser);
   await g.page.goto(sharePath);
-  await g.page.getByRole("button", { name: "Listen" }).click();
+  await g.page.getByRole("button", { name: "Listen", exact: true }).click();
   await g.page.getByRole("group", { name: `Your review of ${title}` }).getByRole("button", { name: "Approve", exact: true }).click();
   await bar(g.page).getByRole("button", { name: "Submit review" }).click();
   // A single's dialog has no track number (#539 finding 7).
@@ -341,7 +341,7 @@ test("a guest has one name, asked once: comments and the review always share it 
   // A comment with no name says why it wasn't posted, and posts once there is one.
   const g1 = await clientPage(browser);
   await g1.page.goto(sharePath);
-  await g1.page.getByRole("button", { name: "Listen" }).click();
+  await g1.page.getByRole("button", { name: "Listen", exact: true }).click();
   const box = g1.page.getByLabel("Comment", { exact: true });
   await box.focus();
   await box.fill("Vocal sits nicely.");
@@ -388,7 +388,7 @@ test("a guest has one name, asked once: comments and the review always share it 
   // Review first, then comment: the comment box posts as the review's name without asking.
   const g2 = await clientPage(browser);
   await g2.page.goto(sharePath);
-  await g2.page.getByRole("button", { name: "Listen" }).click();
+  await g2.page.getByRole("button", { name: "Listen", exact: true }).click();
   await approve(g2.page).click();
   // A name of only spaces says why, like the comment box.
   await bar(g2.page).getByRole("button", { name: "Submit review" }).click();
@@ -425,7 +425,7 @@ test("tamper: a guest can't submit a review for a track they have no grant on", 
 
   const { ctx, page: client } = await clientPage(browser);
   await client.goto(sharePath);
-  await client.getByRole("button", { name: "Listen" }).click();
+  await client.getByRole("button", { name: "Listen", exact: true }).click();
   await expect(client).toHaveURL(/\/review\//);
   const token = decodeSession(await ctx.cookies())?.access_token;
   const { auth, anon } = publicAuth();
@@ -466,7 +466,7 @@ test("tamper: Request changes needs the caller's comment on that version; the no
 
   const { ctx, page: client } = await clientPage(browser);
   await client.goto(sharePath);
-  await client.getByRole("button", { name: "Listen" }).click();
+  await client.getByRole("button", { name: "Listen", exact: true }).click();
   await expect(client).toHaveURL(/\/review\//);
   const token = decodeSession(await ctx.cookies())?.access_token;
   const { auth, anon } = publicAuth();
@@ -522,7 +522,7 @@ test("past one API page of comments, all load and the reviewer's own still count
 
   const { ctx, page: client } = await clientPage(browser);
   await client.goto(sharePath);
-  await client.getByRole("button", { name: "Listen" }).click();
+  await client.getByRole("button", { name: "Listen", exact: true }).click();
   await expect(client).toHaveURL(/\/review\//);
   const comments = client.getByRole("region", { name: "Comments" });
   // One version and nothing resolved, so no view switch (#700): count the rows themselves.
@@ -552,7 +552,7 @@ test("Request changes while an older version plays opens the comment box on the 
 
   const { ctx, page: client } = await clientPage(browser);
   await client.goto(sharePath);
-  await client.getByRole("button", { name: "Listen" }).click();
+  await client.getByRole("button", { name: "Listen", exact: true }).click();
   await expect(client).toHaveURL(/\/review\//);
   // On v1 (a link with ?v=1): the verdict is still on v2, so the reason comment must go on v2.
   await client.goto(`${new URL(client.url()).pathname}?v=1`);

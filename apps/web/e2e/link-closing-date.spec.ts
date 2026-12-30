@@ -50,7 +50,7 @@ test("the studio closes the link on a date; the client sees it coming, then a cl
   // The client sees the date under the title.
   const { ctx, page: client } = await clientPage(browser);
   await client.goto(sharePath);
-  await client.getByRole("button", { name: "Listen" }).click();
+  await client.getByRole("button", { name: "Listen", exact: true }).click();
   await expect(client).toHaveURL(/\/review\//);
   const reviewUrl = client.url();
   await expect(client.getByTestId("open-until")).toContainText("Open until");
@@ -73,7 +73,7 @@ test("the studio closes the link on a date; the client sees it coming, then a cl
   const { ctx: ctx2, page: stranger } = await clientPage(browser);
   await stranger.goto(sharePath);
   await expect(stranger.getByRole("heading", { name: /^This link closed on/ })).toBeVisible();
-  await expect(stranger.getByRole("button", { name: "Listen" })).toHaveCount(0);
+  await expect(stranger.getByRole("button", { name: "Listen", exact: true })).toHaveCount(0);
 
   // The studio: no green dot, the dialog says it closed; Clear reopens the same link.
   await page.reload();

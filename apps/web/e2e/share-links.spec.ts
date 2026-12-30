@@ -86,6 +86,6 @@ test("Revoke on a stale card revokes only the link it shows, never a newer one (
 
   const { ctx, page: client } = await clientPage(browser);
   await client.goto(new URL(url2).pathname);
-  await expect(client.getByRole("button", { name: "Listen" })).toBeVisible();
+  await expect(client.getByRole("button", { name: "Listen", exact: true })).toBeVisible();
   await ctx.close();
 });

@@ -119,7 +119,7 @@ test("on a phone, no text field is small enough for iOS to zoom into, and Edit d
   // The client's review page: comment composer with its name field; the send dialog's note and name (#624).
   const { ctx, page: client } = await clientPage(browser);
   await client.goto(sharePath);
-  await client.getByRole("button", { name: "Listen" }).click();
+  await client.getByRole("button", { name: "Listen", exact: true }).click();
   await client.getByLabel("Comment", { exact: true }).focus();
   await expect(client.getByLabel("Your name")).toBeVisible();
   expect(await zoomingFields(client)).toEqual([]);

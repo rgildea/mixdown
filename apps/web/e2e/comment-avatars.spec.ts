@@ -10,7 +10,7 @@ import { DEV } from "./users";
 /** A client past Listen, who comments at `seconds`. */
 async function clientComments(page: Page, sharePath: string, name: string, seconds: number, text: string) {
   await page.goto(sharePath);
-  await page.getByRole("button", { name: "Listen" }).click();
+  await page.getByRole("button", { name: "Listen", exact: true }).click();
   await expect(page).toHaveURL(/\/review\//);
   await expect.poll(() => page.locator("audio").evaluate((a: HTMLAudioElement) => a.duration)).toBeCloseTo(6, 0);
   await page.locator("audio").evaluate((a: HTMLAudioElement, s) => (a.currentTime = s), seconds);

@@ -20,11 +20,11 @@ export function ClientMenu({ name, email }: { name: string; email: string }) {
   const router = useRouter();
 
   // Ends this browser's session only: the client's other devices stay signed in. A link's landing shows itself to a
-  // visitor again; the pages behind it would only say they aren't available, so those go to the home page.
+  // visitor again, as the home page does; the pages behind a link would only say they aren't available, so those go home.
   async function leave() {
     await createClient().auth.signOut({ scope: "local" });
-    if (location.pathname.startsWith("/s/")) router.refresh();
-    else router.push("/");
+    if (!location.pathname.startsWith("/s/")) router.push("/");
+    router.refresh();
   }
 
   function remove() {

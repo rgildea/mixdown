@@ -72,7 +72,7 @@ test("a client without an account has the switch on the review page, and their c
   const { ctx, page: client } = await clientPage(browser);
   await client.emulateMedia({ colorScheme: "light" });
   await client.goto(sharePath);
-  await client.getByRole("button", { name: "Listen" }).click();
+  await client.getByRole("button", { name: "Listen", exact: true }).click();
   await expect(client).toHaveURL(/\/review\//);
   expect(await background(client)).toBe(DARK_BG);
   await switchButton(client).click();

@@ -40,7 +40,7 @@ test("the client's review page has a terms footer", async ({ page, browser }) =>
   const { sharePath } = await engineerShares(page, `Terms footer ${Date.now()}`);
   const { ctx, page: client } = await clientPage(browser);
   await client.goto(sharePath);
-  await client.getByRole("button", { name: "Listen" }).click();
+  await client.getByRole("button", { name: "Listen", exact: true }).click();
   await expect(client).toHaveURL(/\/review\//);
   await followsToTerms(client, "Terms and privacy");
   await ctx.close();

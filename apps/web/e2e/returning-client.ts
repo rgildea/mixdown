@@ -52,7 +52,7 @@ export async function sharedAlbum(page: Page, browser: Browser, clientOptions: B
   const ctx = await browser.newContext(clientOptions);
   const client = await ctx.newPage();
   await client.goto(`/s/${token}`);
-  await client.getByRole("button", { name: "Listen" }).click();
+  await client.getByRole("button", { name: "Listen", exact: true }).click();
   await expect(client).toHaveURL(/\/review\//);
   return { projectId, tracks, titles, project: titles[0], sharePath: `/s/${token}`, ctx, client };
 }

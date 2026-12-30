@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { clearSentEmails, messagesTo, newCode } from "./mailpit";
+import { clearSentEmails, messagesTo, newCode, requestMagicLink } from "./mailpit";
 import { postAs, reviewAs, sharedAlbum } from "./returning-client";
 import { clientPage } from "./share";
 import { adminInviteAndCreate, adminSql, adminUserExists, sessionUserId, userRpc } from "./tamper";
@@ -15,7 +15,7 @@ async function askForCode(page: Page, sharePath: string, email: string) {
   const seen = new Set((await messagesTo(email)).map((m) => m.ID));
   clearSentEmails();
   await page.goto(sharePath);
-  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.getByRole("button", { name: "Sign in or sign up for a free listener account" }).click();
   await page.getByLabel("Your email").fill(email);
   await page.getByRole("button", { name: "Email me a code" }).click();
   await expect(page.getByRole("heading", { name: "Type the code we sent" })).toBeVisible();
@@ -80,7 +80,7 @@ test("someone new registers before Listen; a reload keeps the code step, and a w
   await client.goto(sharePath);
   await client.getByRole("button", { name: "Sign in" }).click();
   await client.getByRole("button", { name: "Listen without signing in" }).click();
-  await expect(client.getByRole("button", { name: "Listen" })).toBeVisible();
+  await expect(client.getByRole("button", { name: "Listen", exact: true })).toBeVisible();
   expect(await sessionUserId(ctx)).toBeNull();
 
   const code = await askForCode(client, sharePath, email);
@@ -96,7 +96,7 @@ test("someone new registers before Listen; a reload keeps the code step, and a w
 
   await typeCode(client, email, `${code.slice(0, 4)} ${code.slice(4)}`); // as some mail apps copy it
   await expect(client.getByText(`Signed in as ${email}.`)).toBeVisible();
-  await client.getByRole("button", { name: "Listen" }).click();
+  await client.getByRole("button", { name: "Listen", exact: true }).click();
   await expect(client).toHaveURL(new RegExp(`/review/${projectId}`));
   await ctx.close();
 });
@@ -140,7 +140,7 @@ test("Sign out ends this device only; Delete account keeps comments and approval
   await phone.getByRole("banner").getByRole("button", { name: /account/i }).click();
   await expect(phone.getByRole("menu")).toContainText(email);
   await phone.getByRole("menuitem", { name: "Sign out on this device" }).click();
-  await expect(phone.getByRole("button", { name: "Listen" })).toBeVisible();
+  await expect(phone.getByRole("button", { name: "Listen", exact: true })).toBeVisible();
   await expect(phone.getByRole("heading", { level: 1 })).toBeFocused();
   expect(await sessionUserId(phoneCtx)).toBeNull();
 
@@ -188,5 +188,28 @@ test("a password link offers Sign in, and still asks an account for its password
   await typeCode(client, email, await askForCode(client, sharePath, email));
   await expect(client.getByLabel("Password")).toBeVisible();
   await expect(client.getByText(`Signed in as ${email}.`)).toBeVisible();
+  await ctx.close();
+});
+
+test("a client who signs in at mixdown.audio sees that they're signed in, and can sign out there", async ({ page, browser }) => {
+  const { sharePath, ctx: other } = await sharedAlbum(page, browser);
+  await other.close();
+  const { ctx, page: client } = await clientPage(browser);
+  const email = newAddress();
+  await typeCode(client, email, await askForCode(client, sharePath, email));
+  await client.getByRole("banner").getByRole("button", { name: "Account" }).click();
+  await client.getByRole("menuitem", { name: "Sign out on this device" }).click();
+  await expect(client.getByRole("button", { name: "Listen", exact: true })).toBeVisible();
+
+  await client.waitForTimeout(1_100); // Supabase allows one email a second per user on the local stack
+  await client.goto(await requestMagicLink(client, email));
+  await expect(client).toHaveURL("/");
+  const main = client.getByRole("main");
+  await expect(main).toContainText(`You're signed in as ${email}.`);
+  await expect(main.getByRole("link", { name: "Sign in" })).toHaveCount(0);
+  await client.getByRole("banner").getByRole("button", { name: "Account" }).click();
+  await client.getByRole("menuitem", { name: "Sign out on this device" }).click();
+  await expect(main.getByRole("link", { name: "Sign in" })).toBeVisible();
+  expect(await sessionUserId(ctx)).toBeNull();
   await ctx.close();
 });

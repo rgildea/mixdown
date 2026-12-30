@@ -56,7 +56,7 @@ test("npm run invite emails a sign-in link, again until the first sign-in, then 
   expect(await messagesTo(email)).toHaveLength(after.size);
 });
 
-test("an account without a studio is sent to the login form, and an invite gives it one (#1007)", async ({ page }) => {
+test("an account without a studio lands on the home page signed in, never on an engineer's page, and an invite gives it one (#1007)", async ({ page }) => {
   // As a client account will be (#434): permanent, with no studio.
   const email = unique("no-studio");
   await adminInviteAndCreate(email);
@@ -68,15 +68,19 @@ test("an account without a studio is sent to the login form, and an invite gives
 
   // Signing in, and every engineer page after it: the form, not a redirect loop and not the page.
   const link = await requestMagicLink(page, email);
-  for (const path of [link, "/projects", "/projects/archived", "/profile", "/welcome", "/login"]) {
+  await page.goto(link);
+  await expect(page).toHaveURL("/");
+  await expect(page.getByRole("main")).toContainText(`You're signed in as ${email}.`);
+  await expect(page.getByRole("main").getByRole("link", { name: "Sign in" })).toHaveCount(0);
+  for (const path of ["/projects", "/projects/archived", "/profile", "/welcome", "/login"]) {
     await page.goto(path);
     await expect(page).toHaveURL(/\/login/);
     await expect(page.getByLabel("Email")).toBeVisible();
   }
-  // Still signed in, as a client: the home page is the visitors' one, without the engineer's account links.
+  // Still signed in, as a client: the home page has their own menu, not the engineer's account links.
   expect(await sessionUserId(page.context())).not.toBeNull();
   await page.goto("/");
-  await expect(page.getByText("Private beta, invite only")).toBeVisible();
+  await expect(page.getByRole("banner").getByRole("button", { name: "Account" })).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Account" })).toHaveCount(0);
 
   expect(runInvite(email)).toContain("has signed in before");

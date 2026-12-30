@@ -41,7 +41,7 @@ test("a review-link client on the home page gets the signed-out page, not Your p
   const { sharePath } = await engineerShares(page, `Home client ${Date.now()}`);
   const { ctx, page: client } = await clientPage(browser);
   await client.goto(sharePath);
-  await client.getByRole("button", { name: "Listen" }).click();
+  await client.getByRole("button", { name: "Listen", exact: true }).click();
   await expect(client).toHaveURL(/\/review\//); // signed in anonymously now
 
   await client.goto("/");
