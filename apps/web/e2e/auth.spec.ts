@@ -85,20 +85,23 @@ test("a malformed link shows a friendly error", async ({ page }) => {
 
 // #976, ADR 0035: our server decides on each sign-in email. The numbers are in sign_in_email_limits.test.sql.
 test("an address that has had its share of sign-in emails gets no more, and the form says so", async ({ page }) => {
-  const email = `at-limit-${Date.now()}@example.test`;
+  const email = `at-limit-${crypto.randomUUID()}@example.test`;
   await adminInviteAndCreate(email);
   adminSql(`insert into private.sign_in_emails (engineer, recipient_email, user_id)
     select true, email, id from auth.users, generate_series(1, 5) where email = '${email}'`);
-  await page.goto("/login");
-  await page.getByLabel("Email").fill(email);
-  await page.getByRole("button", { name: "Send magic link" }).click();
-  await expect(page.getByText("Too many sign-in emails. Use the last one we sent, or try again later.")).toBeVisible();
-  expect(await messagesTo(email)).toHaveLength(0);
-  adminSql(`delete from private.sign_in_emails where recipient_email = '${email}'`);
+  try {
+    await page.goto("/login");
+    await page.getByLabel("Email").fill(email);
+    await page.getByRole("button", { name: "Send magic link" }).click();
+    await expect(page.getByText("Too many sign-in emails. Use the last one we sent, or try again later.")).toBeVisible();
+    expect(await messagesTo(email)).toHaveLength(0);
+  } finally {
+    adminSql(`delete from private.sign_in_emails where recipient_email = '${email}'`);
+  }
 });
 
 test("a kind of email the app doesn't use is refused", async () => {
-  const email = `recover-${Date.now()}@example.test`;
+  const email = `recover-${crypto.randomUUID()}@example.test`;
   await adminInviteAndCreate(email);
   const { auth, anon } = publicAuth();
   const res = await fetch(`${auth}/recover`, {

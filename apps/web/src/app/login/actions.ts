@@ -52,8 +52,9 @@ export async function sendMagicLink(_prev: LoginState, formData: FormData): Prom
       : "Too many sign-in emails. Use the last one we sent, or try again later.";
     return { status: "error", message, email };
   }
-  // Our own server sends the email (#976), so a failure is ours to say. An unknown address is a 422, never this.
-  if (error?.status && error.status >= 500) {
+  // Our own server sends the email (#976), so a failure is ours to say. When our server is
+  // down or too slow, Supabase answers 422 with a hook_… code. An unknown address is a 422 too, with another code.
+  if (error && ((error.status ?? 500) >= 500 || error.code?.startsWith("hook_"))) {
     console.error("signInWithOtp:", error.status, error.code, error.message);
     return { status: "error", message: "We couldn't send the email. Try again in a minute.", email };
   }
