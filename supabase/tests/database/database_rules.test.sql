@@ -47,6 +47,7 @@ insert into documented_functions values
   ('private.email_drain_tick()'),
   ('private.email_key_ok(p_key text)'),
   ('private.email_review_payload(p_submission_id uuid, p_all boolean)'),
+  ('private.check_client_confirmed()'),
   ('private.email_files_payload(p_delivery_id uuid, p_paid boolean, p_updated boolean)'),
   ('private.email_version_payload(p_ids uuid[])'),
   ('private.email_withdrawal_payload(p_ids uuid[])'),
@@ -102,6 +103,7 @@ insert into documented_functions values
   ('public.clear_payment_claim(p_delivery_id uuid)'),
   ('public.client_delivery(p_project_id uuid)'),
   ('public.count_sign_in_email(p_key text, p_user_id uuid, p_email text)'),
+  ('public.delete_client_account()'),
   ('public.delete_comment(comment_id uuid)'),
   ('public.delete_version(version_id uuid)'),
   ('public.delivery_item_for_version(p_version_id uuid)'),
@@ -155,6 +157,7 @@ insert into documented_functions values
   ('public.withdraw_approval(p_action_id uuid)');
 create temp table documented_triggers (tbl text, name text);
 insert into documented_triggers values
+  ('auth.users', 'client_account_confirmed'),
   ('auth.users', 'guard_auth_users'),
   ('auth.users', 'on_auth_user_created'),
   ('public.comments', 'comments_enqueue_email'),

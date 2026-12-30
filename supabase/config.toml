@@ -274,6 +274,13 @@ enabled = false
 subject = "{{ if .Data.invite }}Ryan invited you to the Mixdown beta{{ else }}Your Mixdown sign-in link{{ end }}"
 content_path = "./supabase/templates/magic_link.html"
 
+# A client registering on a review link (#434): a code to type, never a link (ADR 0034 point 6). Previews only, like the
+# one above (`renderCodeEmail` elsewhere). On a preview, signing in on a second device sends the link above instead:
+# Supabase has one template for both, and only our app can tell them apart.
+[auth.email.template.email_change]
+subject = "Your Mixdown code"
+content_path = "./supabase/templates/email_change.html"
+
 [auth.email.template.invite]
 subject = "You've been invited to Mixdown"
 content_path = "./supabase/templates/invite.html"

@@ -62,8 +62,8 @@ mix_versions      (id, song_id → songs, version_number, object_key, original_f
   account ("User already registered"). The login form never creates accounts (`shouldCreateUser: false`).
   Approvers (ADR 0015) are guests with a personal link, not accounts, so they don't touch the allowlist.
 - **An anonymous user can become a permanent account in one way only: a client account (ADR 0034).** They type back a
-  code sent to the address, and get no workspace and no password. The guard refuses every other way. Until #434 ships
-  it refuses this one too. So "invite-only" is about engineers, and an engineer is someone with a row in
+  code sent to the address, and get no workspace and no password. The guard refuses every other way, and a
+  second trigger checks at commit that the code was typed (#434). So "invite-only" is about engineers, and an engineer is someone with a row in
   `workspace_members`, not anyone who isn't anonymous. Permanent users can't change their email to an uninvited address.
 - **The UI is not a security boundary.** Anyone can call the Supabase Auth API with the public anon key,
   including password signup, even though Mixdown only uses magic links. Every rule lives in the database.
@@ -108,3 +108,4 @@ mix_versions      (id, song_id → songs, version_number, object_key, original_f
 | 2026-12-18 | **`share_link_project(token)`** (anon, definer, stable): the title and artist behind a live link without a password; nothing for an unknown, revoked, closed or password link. | The landing said who shared but not what, so a client with two links couldn't tell them apart (UI/UX review C1, #701). RG picked "only links without a password" (2026-12-18). |
 | 2026-12-29 | **Client accounts:** an anonymous user may become permanent by confirming an address with an emailed code, with no workspace and no password; "engineer" means having a `workspace_members` row. Built in #434. | A client on two devices was two people. Spike #961, ADR 0034 (accepted by RG 2026-12-29). PR #975. |
 | 2026-12-30 | **"Engineer" means having a studio, in the database and the app** (#1007): `private.is_engineer()` reads `workspace_members`, and `invite_user` gives an existing account without a studio one. The local stack and CI require a confirmed email before a session (`enable_confirmations`), as production does. | ADR 0034 points 2 and 23, the groundwork for client accounts (#434). Before, a public `/signup` for an unconfirmed account got a session locally, which production refuses. |
+| 2026-12-30 | **The client-account exception is built** (#434): `guard_auth_users` lets a guest take only the address a code was sent to, and `client_account_confirmed` refuses at commit unless that transaction signed them in with the code. No password, phone or second address without a studio. | ADR 0034 points 3 and 4. The updates Supabase makes look the same with "Confirm email" off, so the guard alone can't tell a typed code from a sent one. PR for #434. |
