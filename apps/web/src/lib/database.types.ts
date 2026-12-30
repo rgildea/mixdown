@@ -617,6 +617,9 @@ isOneToOne: false
 "email_release":
 { Args: { "p_claim_id": string,"p_ids": (string)[],"p_key": string,"p_send_id": string }; Returns: undefined
                            },
+"finish_guest_handoff":
+{ Args: { "p_secret": string }; Returns: boolean
+                           },
 "invite_user":
 { Args: { "email": string }; Returns: undefined
                            },
@@ -767,6 +770,9 @@ isOneToOne: false
                            },
 "share_link_studio_name":
 { Args: { "link_token": string }; Returns: string
+                           },
+"start_guest_handoff":
+{ Args: Record<PropertyKey, never>; Returns: string
                            },
 "submit_review":
 { Args: { "p_display_name": string,"p_note": string,"p_project_id": string,"p_verdicts": Json }; Returns: string

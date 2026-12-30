@@ -31,3 +31,24 @@ export async function ensureSession(
   }
   return "Couldn't start your listening session. Try again.";
 }
+
+/**
+ * Before a guest signs in to an account they have: the one-time secret that lets the account take over what they did
+ * here (#978, ADR 0034 point 14). Null when this browser has no guest, or its session is gone. Throws when the server
+ * can't be reached: signing in would then leave their work behind for good.
+ */
+export async function startGuestHandoff(supabase: ReturnType<typeof createClient>): Promise<string | null> {
+  const { data } = await supabase.auth.getSession();
+  if (!data.session?.user.is_anonymous) return null;
+  const { data: secret, error, status } = await supabase.rpc("start_guest_handoff");
+  if (!error) return secret;
+  if (status === 401 || status === 403) return null;
+  throw new Error(`start_guest_handoff: ${error.code} ${error.message}`);
+}
+
+/** Once signed in: hands the secret back. False when it couldn't be, so the same secret can be tried again. */
+export async function finishGuestHandoff(supabase: ReturnType<typeof createClient>, secret: string): Promise<boolean> {
+  const { error } = await supabase.rpc("finish_guest_handoff", { p_secret: secret });
+  if (error) console.warn("finish_guest_handoff:", error.code, error.message);
+  return !error;
+}

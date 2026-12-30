@@ -72,6 +72,72 @@ test("a guest registers with a code and stays the same person; a second device s
   await ctx.close();
 });
 
+test("signing in brings along what this browser did as a guest", async ({ page, browser }) => {
+  test.slow(); // three browsers
+  const { projectId, tracks, sharePath, ctx, client } = await sharedAlbum(page, browser);
+  const email = newAddress();
+  await typeCode(client, email, await askForCode(client, sharePath, email));
+  const account = await sessionUserId(ctx);
+  await reviewAs(client, projectId, { [tracks[0]]: "approve" });
+
+  // Another device, where they comment, play and review before thinking of signing in.
+  const { ctx: phoneCtx, page: phone } = await clientPage(browser);
+  await phone.goto(sharePath);
+  await phone.getByRole("button", { name: "Listen" }).click();
+  await expect(phone).toHaveURL(/\/review\//);
+  const guest = await sessionUserId(phoneCtx);
+  expect(guest).not.toBe(account);
+  const comment = await postAs(phone, "J.M.", tracks[1], "Snare up a touch");
+  const version = adminSql(`select current_version_id from public.tracks where id = '${tracks[1]}'`);
+  expect((await userRpc(phone, "record_version_play", { p_version_id: version, p_heard_ms: 4000 })).status).toBe(204);
+  await reviewAs(phone, projectId, { [tracks[1]]: "request_changes" });
+
+  // The first try to bring it along fails; the page says so and tries again.
+  const code = await askForCode(phone, sharePath, email);
+  await phone.route("**/rpc/finish_guest_handoff", (route) => route.abort(), { times: 1 });
+  await phone.getByLabel("Code").fill(code);
+  await phone.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(phone.getByRole("heading", { name: "You're signed in" })).toBeFocused();
+  expect(adminSql(`select author_user_id from public.comments where id = '${comment}'`)).toBe(guest);
+  await phone.getByRole("button", { name: "Try again" }).click();
+  await expect(phone.getByRole("banner").getByRole("button", { name: /account/i })).toBeVisible();
+  expect(await sessionUserId(phoneCtx)).toBe(account);
+
+  await phone.goto(`/review/${projectId}?track=${tracks[1]}`);
+  const mine = phone.locator(`[data-comment-id="${comment}"]`);
+  await mine.getByRole("button", { name: "Edit" }).click();
+  await mine.getByRole("textbox").fill("Snare up 1 dB");
+  await mine.getByRole("button", { name: "Save" }).click();
+  await expect(mine).toContainText("Snare up 1 dB");
+  expect(adminSql(`select heard_ms from public.version_plays where version_id = '${version}' and user_id = '${account}'`)).toBe("4000");
+  expect(adminSql(`select string_agg(action || ':' || (actor_id = '${account}'), ',' order by created_at)
+    from public.review_actions where track_id in ('${tracks[0]}', '${tracks[1]}')`)).toBe("approve:true,request_changes:true");
+  await phoneCtx.close();
+  await ctx.close();
+});
+
+test("an engineer who tries their own link in a private window and signs in there leaves that a guest's", async ({ page, browser }) => {
+  const { projectId, tracks, sharePath, ctx, client } = await sharedAlbum(page, browser);
+  const guest = await sessionUserId(ctx);
+  const comment = await postAs(client, "J.M.", tracks[0], "Testing the link");
+  const email = `engineer-${crypto.randomUUID()}@example.test`;
+  await adminInviteAndCreate(email);
+  // One more member of the project's studio.
+  adminSql(`insert into public.workspace_members (workspace_id, user_id, role)
+    select p.workspace_id, u.id, 'member' from public.projects p, auth.users u where p.id = '${projectId}' and u.email = '${email}'`);
+  try {
+    const code = await askForCode(client, sharePath, email);
+    await client.getByLabel("Code").fill(code);
+    await client.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(client.getByRole("banner")).toContainText(email);
+    expect(adminSql(`select author_user_id from public.comments where id = '${comment}'`)).toBe(guest);
+    expect(adminSql(`select user_id from public.project_access where project_id = '${projectId}'`)).toBe(guest);
+  } finally {
+    adminSql(`delete from public.workspace_members where user_id = (select id from auth.users where email = '${email}')`);
+  }
+  await ctx.close();
+});
+
 test("someone new registers before Listen; a reload keeps the code step, and a wrong code says so", async ({ page, browser }) => {
   const { projectId, sharePath, ctx: other } = await sharedAlbum(page, browser);
   await other.close();

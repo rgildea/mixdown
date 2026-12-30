@@ -6,10 +6,10 @@ import { BusyActions } from "@/components/busy-block";
 import { focusHeading, focusOnMount } from "@/components/step-focus";
 import { useCaptcha } from "@/components/use-captcha";
 import { useRefocusOnError } from "@/components/use-refocus-on-error";
-import { Button, Field, Input } from "@/components/ui";
+import { Alert, Button, Field, Input } from "@/components/ui";
 import { CLIENT_SIGN_IN_PATH, parseCode, readPendingCode, sendCodeError, typeCodeError, type PendingCode } from "@/lib/client-code-rules";
 import { createClient } from "@/lib/supabase/client";
-import { ensureSession } from "./guest-session";
+import { ensureSession, finishGuestHandoff, startGuestHandoff } from "./guest-session";
 
 // The code we're waiting for, so the page is still on that step when a phone drops it while the client is in the mail
 // app (#434). Per tab, and gone once the code is typed or no longer works.
@@ -55,6 +55,8 @@ export function ClientSignIn({
   const [typed, setTyped] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [sentAgain, setSentAgain] = useState(false);
+  // Signed in, but the guest's work hasn't come along yet: the secret that brings it (#978).
+  const [handoff, setHandoff] = useState<string | null>(null);
   const [doing, setDoing] = useState("");
   const [busy, start] = useTransition();
   const fieldRef = useRefocusOnError(error, busy);
@@ -68,6 +70,7 @@ export function ClientSignIn({
       keepPending(null);
       setPendingCode(null);
       setTyped("");
+      setHandoff(null);
       setStep("landing");
       return;
     }
@@ -152,18 +155,39 @@ export function ClientSignIn({
       setError(null);
       setSentAgain(false);
       try {
-        const { error: failed } = await createClient().auth.verifyOtp({ email: pending.email, token, type: pending.type });
+        const supabase = createClient();
+        // Before the sign-in replaces the guest's session. Registering keeps the same user, so there is nothing to bring.
+        const secret = pending.type === "email" ? await startGuestHandoff(supabase) : null;
+        const { error: failed } = await supabase.auth.verifyOtp({ email: pending.email, token, type: pending.type });
         if (failed) {
           console.warn("client code:", failed.status, failed.code);
           setError(typeCodeError(failed));
           return;
         }
         keepPending(null);
-        // The same page, now as this client. The steps stay, busy, until it is here.
-        start(() => router.refresh());
+        if (secret && !(await finishGuestHandoff(supabase, secret))) {
+          setHandoff(secret);
+          return;
+        }
+        showSignedIn();
       } catch {
         setError("Couldn't reach the server. Try again.");
       }
+    });
+  }
+
+  /** The same page, now as this client. The steps stay, busy, until it is here. */
+  function showSignedIn() {
+    start(() => router.refresh());
+  }
+
+  function bringAlong(secret: string) {
+    if (busy) return;
+    setDoing("Bringing your comments…");
+    start(async () => {
+      setError(null);
+      if (await finishGuestHandoff(createClient(), secret)) showSignedIn();
+      else setError("That didn't work. Check your connection and try again.");
     });
   }
 
@@ -188,6 +212,26 @@ export function ClientSignIn({
 
   const busyStep = busy ? { label: captcha.asking ? "Tick the box to go on" : doing } : null;
   const form = "flex w-full max-w-80 flex-col gap-3 text-left";
+  if (handoff) {
+    return (
+      <>
+        <h1 ref={focusHeading} className="text-title font-semibold text-balance">
+          You&apos;re signed in
+        </h1>
+        <p className="text-balance text-muted">We couldn&apos;t bring along what you did here before you signed in, like your comments.</p>
+        {error && <Alert tone="danger">{error}</Alert>}
+        <BusyActions step={busyStep} className="w-full max-w-80">
+          <Button variant="primary" size="md" className="w-full" onClick={() => bringAlong(handoff)}>
+            Try again
+          </Button>
+        </BusyActions>
+        <Button variant="link" size="sm" busy={busy} onClick={showSignedIn}>
+          Go on without it
+        </Button>
+        {terms}
+      </>
+    );
+  }
   return (
     <>
       <h1 className="text-title font-semibold text-balance">{step === "code" ? "Type the code we sent" : "Sign in to Mixdown"}</h1>
