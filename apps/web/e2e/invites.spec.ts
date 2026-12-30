@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
 import { messagesTo, newLink, requestMagicLink } from "./mailpit";
-import { adminInvite, adminInviteAndCreate, adminSql, adminUserExists, publicAuth } from "./tamper";
+import { adminInvite, adminInviteAndCreate, adminSql, adminUserExists, localAdmin, publicAuth, sessionUserId } from "./tamper";
 
 // Invite-only, enforced by the database (ADR 0004). Inviting = allowlist + create the account in one
 // step (npm run invite). The login form never creates accounts.
@@ -54,6 +54,37 @@ test("npm run invite emails a sign-in link, again until the first sign-in, then 
   const after = await ids(email);
   expect(runInvite(email)).toContain("has signed in before");
   expect(await messagesTo(email)).toHaveLength(after.size);
+});
+
+test("an account without a studio is sent to the login form, and an invite gives it one (#1007)", async ({ page }) => {
+  // As a client account will be (#434): permanent, with no studio.
+  const email = unique("no-studio");
+  await adminInviteAndCreate(email);
+  const studios = () =>
+    adminSql(`select count(*) from public.workspace_members m join auth.users u on u.id = m.user_id where u.email = '${email}'`);
+  adminSql(`delete from public.workspaces w using public.workspace_members m, auth.users u
+    where m.workspace_id = w.id and u.id = m.user_id and u.email = '${email}'`);
+  expect(studios()).toBe("0");
+
+  // Signing in, and every engineer page after it: the form, not a redirect loop and not the page.
+  const link = await requestMagicLink(page, email);
+  for (const path of [link, "/projects", "/projects/archived", "/profile", "/welcome", "/login"]) {
+    await page.goto(path);
+    await expect(page).toHaveURL(/\/login/);
+    await expect(page.getByLabel("Email")).toBeVisible();
+  }
+  // Still signed in, as a client: the home page is the visitors' one, without the engineer's account links.
+  expect(await sessionUserId(page.context())).not.toBeNull();
+  await page.goto("/");
+  await expect(page.getByText("Private beta, invite only")).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Account" })).toHaveCount(0);
+
+  expect(runInvite(email)).toContain("has signed in before");
+  expect(studios()).toBe("1");
+  await page.goto("/projects");
+  await expect(page).toHaveURL("/welcome"); // an engineer now: the beta Terms first (#734)
+  runInvite(email);
+  expect(studios()).toBe("1");
 });
 
 test("a preview branch's seed makes an account that signs in with a magic link (#757)", async ({ page }) => {
@@ -117,6 +148,23 @@ test.describe("public auth API can't be used to get around invites", () => {
     expect(signup.json.access_token).toBeUndefined();
     const login = await passwordLogin(email, "attacker-pass-123");
     expect(login.json.access_token).toBeUndefined();
+  });
+
+  test("signing up an account whose email isn't confirmed yet gives no session (#1007)", async () => {
+    const email = unique("unconfirmed");
+    await adminInvite(email);
+    const { url, key } = localAdmin();
+    const made = await fetch(`${url}/auth/v1/admin/users`, {
+      method: "POST",
+      headers: { apikey: key, Authorization: `Bearer ${key}`, "content-type": "application/json" },
+      body: JSON.stringify({ email, email_confirm: false }), // a state `npm run invite` never leaves behind (#733)
+    });
+    expect(made.ok).toBe(true);
+    const signup = await post("/signup", { email, password: "attacker-pass-123" });
+    expect(signup.json.access_token).toBeUndefined();
+    const login = await passwordLogin(email, "attacker-pass-123");
+    expect(login.json.access_token).toBeUndefined();
+    expect(adminSql(`select email_confirmed_at is null from auth.users where email = '${email}'`)).toBe("t");
   });
 
   test("a stranger can't sign up with a password", async () => {
