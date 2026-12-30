@@ -54,6 +54,7 @@ A story note is a few lines. No client names or details of unreleased music: ini
 | [Sprint 19](s19/README.md) First project, moving feedback, steadier CI | Dec 23 | New project after the first sign-in, a busy bar and a loading line, two player bugs found through flaky tests, one shared Dialog; CI back to 7.6 min; 25 issues closed |
 | [Sprint 20](s20/README.md) Know the client has looked | Dec 24 | The whole path walked on production, each project's stage and whose turn it is, link opened and "I've paid", loop a range; no flaky runs; 18 issues closed |
 | [Sprint 21](s21/README.md) Both sides see what's next | Dec 28 | A returning client sees which track has a new mix, the studio sees what was played and when an approval is withdrawn, a dropped round finds its tracks; nothing unplanned; 9 issues closed |
+| [Sprint 22](s22/README.md) Less work around the mix | Dec 29 | One email for a review and its comments, marker export to a DAW, file details before upload and release, a ⋯ menu on each project; client accounts and the captcha decided; 14 issues closed |
 
 ## What the AI got wrong, and the rule each taught
 Grouped by kind, from Week 1 on. From Sprint 16 a repeated mistake becomes a test or check first. Each rule now lives in `AGENTS.md`, the skills in `.claude/skills/` or `docs/plan.md`;
@@ -123,6 +124,7 @@ Grouped by kind, from Week 1 on. From Sprint 16 a repeated mistake becomes a tes
 - **A rule that waits for someone to notice.** The flake-once rule (#778) was in the skill, but three tests flaked in seven
   green runs of Sprint 18 and nobody filed them: a warning on a green run isn't read. Check: the review script lists
   every flaky test by name (#841). It worked in Sprint 21: one flake nobody had filed (#971).
+  Again in Sprint 22 (#1003), so CI will comment on the PR itself (#1004).
 - **Tests that arrive flaky.** Three of Sprint 19's five flaky tests were written that sprint: one compared two clocks as if
   they were one (#899), one listened for the file picker too late (#889). CI's retry kept both
   runs green, and #899 reached `main`. Check: CI runs each new or changed E2E test ten times (#914).
