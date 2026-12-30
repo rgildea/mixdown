@@ -113,8 +113,8 @@ password. On another device, the same two steps sign them in.**
   its own record, now only about engineers.
 - Someone calling the Auth API directly can learn whether an address has an account. ADR 0004 accepted that for
   engineers; it now covers clients too. The page itself never says it.
-- The two email templates have to be on the hosted project **before** the code that needs them, because Supabase's
-  default template for this email contains a link.
+- Our server sends both emails (ADR 0035), so no template is needed while its hook is on. The hosted project's own
+  template matters only when the hook is off: Supabase's default for this email contains a link.
 - "Confirm email" is on in production and off in the local stack. The build turns it on locally, so tests see what
   production does.
 - The Terms and privacy notice change (what a client account stores, and deleting it), so `TERMS_VERSION` goes up and
@@ -138,3 +138,4 @@ password. On another device, the same two steps sign them in.**
 | 2026-12-29 | Point 3: the guard recognises the confirming step. Point 8: says plainly that the hourly email limit is shared and can't reserve room for engineers. Point 14: the access that works is kept. PR #975. | Claude review on PR #975. |
 | 2026-12-29 | Point 8 and the build order: the captcha is built before client accounts, not only before the public beta. PR #975. | The Claude review found that the shared email limit can't protect engineers' sign-in; RG chose the captcha first. |
 | 2026-12-29 | Point 8: the captcha covers Listen and the login page too, the hosted values are checked in #976 before #434, and ADR 0035 adds our own limits on sign-in email. | Two wording findings from the review of PR #975, and the captcha record for #23. |
+| 2026-12-30 | Point 3, as built: the confirming step is recognised at commit, by the sign-in with a one-time code that the same transaction records. If Supabase ever stops recording it there, registering is refused. Consequences: our server sends the emails, so the hosted templates are only the fallback. PR for #434. | The row updates are the same with "Confirm email" off, where no code is typed. #976 moved sign-in email to our server. |

@@ -1,3 +1,4 @@
+import type { User } from "@supabase/supabase-js";
 import type { Metadata } from "next";
 import { ButtonLink } from "@/components/ui";
 import { ReviewMessagePage } from "@/components/review-header";
@@ -13,6 +14,7 @@ import { getMyComments } from "@/lib/comments";
 import { getReviewStatus } from "@/lib/reviews";
 import { landingHeading, newMixes } from "@/lib/new-mix-rules";
 import { sortTracks } from "@/lib/project-rules";
+import { ClientSignIn } from "./client-sign-in";
 import { OpenButton } from "./open-button";
 
 // Link previews should say nothing about the project (the page doesn't know it until redeemed anyway). "Mixes" fits a
@@ -22,6 +24,20 @@ export const metadata: Metadata = { title: "Mixes have been shared with you · M
 // The link pages' header (#83): an engineer's own header, else the mark alone.
 function Shell({ children }: { children: React.ReactNode }) {
   return <ReviewMessagePage className="gap-6">{children}</ReviewMessagePage>;
+}
+
+/**
+ * A live link's landing for a client: `children` down to the main button, then, for anyone without an account, the way to
+ * sign in to one (#434, ADR 0034 point 9).
+ */
+function LiveLanding({ user, terms, children }: { user: User | null; terms?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <Shell>
+      <ClientSignIn canSignIn={!user?.email} captchaKey={captchaKey()} terms={terms}>
+        {children}
+      </ClientSignIn>
+    </Shell>
+  );
 }
 
 /**
@@ -122,12 +138,12 @@ function SharedHeading({ studio, project }: { studio: string | null; project: Sh
  */
 async function ReturningLanding({
   token,
-  userId,
+  user,
   studio,
   closesAt,
 }: {
   token: string;
-  userId: string;
+  user: User;
   studio: string | null;
   closesAt: string | null;
 }) {
@@ -149,7 +165,7 @@ async function ReturningLanding({
   if (files && (files.state === "released" || files.state === "locked")) {
     const locked = files.state === "locked";
     return (
-      <Shell>
+      <LiveLanding user={user} terms={<TermsNote action="listening" />}>
         <h1 className="break-words text-title font-semibold text-balance">
           Your files for {project.data.title} are ready{locked && " once paid"}
         </h1>
@@ -160,14 +176,13 @@ async function ReturningLanding({
         <ButtonLink href={`/review/${projectId}`} variant="primary" size="lg">
           Open your files
         </ButtonLink>
-        <TermsNote action="listening" />
-      </Shell>
+      </LiveLanding>
     );
   }
   // Read only once no files lead the page (#927).
   const [status, mine, link] = await Promise.all([
     getReviewStatus(projectId),
-    getMyComments(projectId, userId),
+    getMyComments(projectId, user.id),
     supabase.rpc("review_link_settings", { p_project_id: projectId }).maybeSingle(),
   ]);
   if (link.error) throw link.error;
@@ -176,7 +191,7 @@ async function ReturningLanding({
   const waiting = link.data?.clients_can_comment === false ? [] : newMixes(sortTracks(project.data.tracks), status, mine);
   const answered = waiting.reduce((n, m) => n + m.answered.length, 0);
   return (
-    <Shell>
+    <LiveLanding user={user}>
       <h1 className="break-words text-title font-semibold text-balance">
         {waiting.length > 0 ? landingHeading(waiting) : `Welcome back to ${project.data.title}`}
       </h1>
@@ -205,7 +220,7 @@ async function ReturningLanding({
       <ButtonLink href={`/review/${projectId}${waiting.length > 0 ? `?track=${waiting[0].trackId}` : ""}`} variant="primary" size="lg">
         Open
       </ButtonLink>
-    </Shell>
+    </LiveLanding>
   );
 }
 
@@ -266,7 +281,7 @@ export default async function SharePage({ params }: PageProps<"/s/[token]">) {
     const { landing, studio, project } = await linkLanding(token, true);
     if (landing.state === "closed") return <ClosedLink closesAt={landing.closesAt} />;
     if (landing.state === "gone") return <InactiveLink />;
-    const returning = await ReturningLanding({ token, userId: user.id, studio, closesAt: landing.closesAt });
+    const returning = await ReturningLanding({ token, user, studio, closesAt: landing.closesAt });
     if (returning) return returning;
     return (
       <Shell>
@@ -286,16 +301,22 @@ export default async function SharePage({ params }: PageProps<"/s/[token]">) {
   if (landing.state === "closed") return <ClosedLink closesAt={landing.closesAt} />;
   if (landing.state === "gone") return <InactiveLink />;
   // A returning client (a session with a live grant): welcome back, or the files are out (#583, #619).
-  const returning = user ? await ReturningLanding({ token, userId: user.id, studio, closesAt: landing.closesAt }) : null;
+  const returning = user ? await ReturningLanding({ token, user, studio, closesAt: landing.closesAt }) : null;
   if (returning) return returning;
   return (
-    <Shell>
+    <LiveLanding user={user} terms={<TermsNote action="listening" />}>
       <SharedHeading studio={studio} project={project} />
       <p className="text-muted">
-        {landing.state === "password" ? "They added a password. Type the one they gave you." : "No account needed. Listen in your browser."}
+        {landing.state === "password" && "They added a password. Type the one they gave you. "}
+        {user?.email ? (
+          <>
+            Signed in as <span className="font-medium break-words text-foreground">{user.email}</span>.
+          </>
+        ) : (
+          landing.state !== "password" && "No account needed. Listen in your browser."
+        )}
       </p>
       <OpenButton token={token} password={landing.state === "password"} studio={studio} captchaKey={captchaKey()} />
-      <TermsNote action="listening" />
-    </Shell>
+    </LiveLanding>
   );
 }

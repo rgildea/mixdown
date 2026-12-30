@@ -3,7 +3,7 @@ import { Tag, Wordmark } from "@/components/ui";
 import { ThemeSwitch } from "@/components/theme-switch";
 import { TERMS_SHORT, TERMS_VERSION, termsUpdatedLabel } from "@/lib/terms";
 
-// The basic beta Terms and privacy notice (#222), text approved by RG on 2026-11-27; client email lines added by #262 and #456; Sentry by #735; link opens by #727; plays by #454; Turnstile by #23. Public: no sign-in, no data.
+// The basic beta Terms and privacy notice (#222), text approved by RG on 2026-11-27; client email lines added by #262 and #456; Sentry by #735; link opens by #727; plays by #454; Turnstile by #23; client accounts by #434. Public: no sign-in, no data.
 // The full Terms of Service and privacy policy replace it before public beta (#146). Changing the text below means
 // bumping TERMS_VERSION and TERMS_UPDATED, and a migration replacing private.terms_version() (ADR 0032).
 export const metadata: Metadata = { title: "Terms and privacy · Mixdown" };
@@ -46,7 +46,11 @@ const STORED: [who: string, what: string][] = [
     "Anyone with a review link",
     "An anonymous session (no email or password); the name you type when you comment or submit a review; your comments, notes and approvals, with the time and version; when you told the studio you've paid for released files. If you ask for emails about new versions and files, the address you give and when you gave it. For each link, when it was first and last opened: not who opened it, or how often. For each mix version you play, how long you listened in all, and when you first and last did: not which parts.",
   ],
-  ["Your browser", "Sign-in cookies, an unsent review draft, your loudness-match setting and your theme (dark, light or your device's). No ad or analytics trackers."],
+  [
+    "Clients who make an account",
+    "Everything above, and your email address, when you confirmed it and when you last signed in. An account is optional, and there's no password.",
+  ],
+  ["Your browser", "Sign-in cookies, an unsent review draft, the address you're waiting for a code at, your loudness-match setting and your theme (dark, light or your device's). No ad or analytics trackers."],
   ["Logs", "Our providers keep standard request logs (IP address, browser, time) for a limited time, for security and fixing problems."],
 ];
 
@@ -161,13 +165,13 @@ export default function TermsPage() {
             <p>
               An engineer and their studio see everything on their projects. Anyone with a project&apos;s review link sees
               its mixes, comments and reviews, including the names people typed. An address you give for emails about new versions and files
-              is seen only by you and the studio. When a review link was opened, and what was played, is seen only by the studio.
+              is seen only by you and the studio. The address on your account is seen only by you: the studio isn&apos;t shown it. When a review link was opened, and what was played, is seen only by the studio.
             </p>
           </Section>
           <Section n="03" title="What it's used for">
             <p>
               Only to run Mixdown: playing mixes, showing comments and reviews, sending the emails you&apos;d expect
-              (sign-in links, a client commented or said they&apos;ve paid, a new version or your files being ready, when you asked to hear about them), and fixing problems. Never for ads, and never sold.
+              (sign-in links and codes, a client commented or said they&apos;ve paid, a new version or your files being ready, when you asked to hear about them), and fixing problems. Never for ads, and never sold.
             </p>
           </Section>
           <Section n="04" title="Who processes it">
@@ -182,7 +186,7 @@ export default function TermsPage() {
               <li><strong className="font-semibold text-foreground">Sentry</strong>: error reports</li>
             </ul>
             <p>
-              Turnstile runs when you first press Listen on a review link, or ask for a sign-in link. Cloudflare sees your IP
+              Turnstile runs when you first press Listen on a review link, or ask for a sign-in link or code. Cloudflare sees your IP
               address and details of your browser, and also uses them to get better at spotting bots:{" "}
               <a href="https://www.cloudflare.com/turnstile-privacy-policy/" className="underline hover:text-foreground">
                 Cloudflare&apos;s Turnstile privacy notice
@@ -193,8 +197,10 @@ export default function TermsPage() {
           </Section>
           <Section n="05" title="Deleting your data">
             <p>
-              Engineers can delete tracks and projects themselves. To delete your account, or anything you left through a
-              review link, email <Mono>{CONTACT}</Mono>. An address for client emails is removed when you turn it off on the
+              Engineers can delete tracks and projects themselves. A client can delete their account from the menu under their
+              name: their address, their access to projects and the record of what they played go at once, and their
+              comments and reviews stay under the name they gave. To delete an engineer&apos;s account, or anything you left
+              through a review link, email <Mono>{CONTACT}</Mono>. An address for client emails is removed when you turn it off on the
               review link or unsubscribe from an email, when the studio removes it or revokes the link, or when the project is
               deleted. While a link is expired, its addresses are kept but get no email. When a link was opened is kept until its
               project is deleted, and what you played until that version is. Copies in provider backups expire on

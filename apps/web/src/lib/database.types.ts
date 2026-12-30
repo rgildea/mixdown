@@ -273,14 +273,14 @@ isOneToOne: false
                   ]
                 },"review_actions": {
                   Row: {
-                    "action": string,"actor_id": string,"created_at": string,"display_name": string,"file_sha256": string | null,"heard_ms": number | null,"id": string,"recorded_by": string | null,"submission_id": string | null,"track_id": string,"version_id": string,"withdraws_action_id": string | null
+                    "action": string,"actor_id": string | null,"created_at": string,"display_name": string,"file_sha256": string | null,"heard_ms": number | null,"id": string,"recorded_by": string | null,"submission_id": string | null,"track_id": string,"version_id": string,"withdraws_action_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "action": string,"actor_id": string,"created_at"?: string,"display_name": string,"file_sha256"?: string | null,"heard_ms"?: number | null,"id"?: string,"recorded_by"?: string | null,"submission_id"?: string | null,"track_id": string,"version_id": string,"withdraws_action_id"?: string | null
+                    "action": string,"actor_id"?: string | null,"created_at"?: string,"display_name": string,"file_sha256"?: string | null,"heard_ms"?: number | null,"id"?: string,"recorded_by"?: string | null,"submission_id"?: string | null,"track_id": string,"version_id": string,"withdraws_action_id"?: string | null
                   }
                   Update: {
-                    "action"?: string,"actor_id"?: string,"created_at"?: string,"display_name"?: string,"file_sha256"?: string | null,"heard_ms"?: number | null,"id"?: string,"recorded_by"?: string | null,"submission_id"?: string | null,"track_id"?: string,"version_id"?: string,"withdraws_action_id"?: string | null
+                    "action"?: string,"actor_id"?: string | null,"created_at"?: string,"display_name"?: string,"file_sha256"?: string | null,"heard_ms"?: number | null,"id"?: string,"recorded_by"?: string | null,"submission_id"?: string | null,"track_id"?: string,"version_id"?: string,"withdraws_action_id"?: string | null
                   }
                   Relationships: [
                     {
@@ -311,14 +311,14 @@ isOneToOne: true
                   ]
                 },"review_submissions": {
                   Row: {
-                    "actor_id": string,"arrived_via": string | null,"created_at": string,"display_name": string,"id": string,"note": string | null,"project_id": string,"recorded_by": string | null
+                    "actor_id": string | null,"arrived_via": string | null,"created_at": string,"display_name": string,"id": string,"note": string | null,"project_id": string,"recorded_by": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "actor_id": string,"arrived_via"?: string | null,"created_at"?: string,"display_name": string,"id"?: string,"note"?: string | null,"project_id": string,"recorded_by"?: string | null
+                    "actor_id"?: string | null,"arrived_via"?: string | null,"created_at"?: string,"display_name": string,"id"?: string,"note"?: string | null,"project_id": string,"recorded_by"?: string | null
                   }
                   Update: {
-                    "actor_id"?: string,"arrived_via"?: string | null,"created_at"?: string,"display_name"?: string,"id"?: string,"note"?: string | null,"project_id"?: string,"recorded_by"?: string | null
+                    "actor_id"?: string | null,"arrived_via"?: string | null,"created_at"?: string,"display_name"?: string,"id"?: string,"note"?: string | null,"project_id"?: string,"recorded_by"?: string | null
                   }
                   Relationships: [
                     {
@@ -540,6 +540,9 @@ isOneToOne: false
                            },
 "count_sign_in_email":
 { Args: { "p_email": string,"p_key": string,"p_user_id": string }; Returns: string
+                           },
+"delete_client_account":
+{ Args: Record<PropertyKey, never>; Returns: undefined
                            },
 "delete_comment":
 { Args: { "comment_id": string }; Returns: {

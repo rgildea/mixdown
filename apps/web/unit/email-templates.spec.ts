@@ -11,6 +11,7 @@ import {
   mayStartSend,
   MAX_EMAIL_BODY,
   renderClientCommentEmail,
+  renderCodeEmail,
   renderSignInEmail,
   SEND_DEADLINE_MS,
   type EmailComment,
@@ -135,7 +136,7 @@ test("the comment email declares English for screen readers (#692)", () => {
 });
 
 test("the Supabase sign-in and invite emails are whole documents that declare English (#692)", () => {
-  for (const name of ["magic_link.html", "invite.html"]) {
+  for (const name of ["magic_link.html", "invite.html", "email_change.html"]) {
     const html = readFileSync(path.join(__dirname, "..", "..", "..", "supabase", "templates", name), "utf8");
     expect(html, name).toMatch(/^<!doctype html>\n<html lang="en">/);
     expect(html.trimEnd(), name).toMatch(/<\/html>$/);
@@ -154,16 +155,18 @@ test("a reply sorts at its parent's time and says what it answers", () => {
   expect(mail.html).toContain(">1:23<");
 });
 
+// The words of an email, line by line.
+const words = (html: string) =>
+  html
+    .replace(/<style>[\s\S]*?<\/style>|<!--[\s\S]*?-->|<div style="display:none.*?<\/div>/g, "")
+    .replace(/<b [^>]*>|<\/b>/g, "")
+    .replace(/<[^>]+>/g, "\n")
+    .replaceAll("&#39;", "'").replaceAll("&nbsp;", " ")
+    .split("\n").map((line) => line.trim()).filter(Boolean);
+
 // #976: our app sends the sign-in email; previews still send Supabase's template. The words must stay the same.
 test("the sign-in email and the invite read the same as Supabase's template", () => {
   const source = readFileSync(path.join(__dirname, "..", "..", "..", "supabase", "templates", "magic_link.html"), "utf8");
-  const words = (html: string) =>
-    html
-      .replace(/<style>[\s\S]*?<\/style>|<!--[\s\S]*?-->|<div style="display:none.*?<\/div>/g, "")
-      .replace(/<b [^>]*>|<\/b>/g, "")
-      .replace(/<[^>]+>/g, "\n")
-      .replaceAll("&#39;", "'").replaceAll("&nbsp;", " ")
-      .split("\n").map((line) => line.trim()).filter(Boolean);
   const url = "https://mixdown.audio/auth/callback?token_hash=abc&type=email";
   for (const invite of [false, true]) {
     const template = source
@@ -176,4 +179,14 @@ test("the sign-in email and the invite read the same as Supabase's template", ()
     expect(mail.text).toContain(url);
     expect(mail.subject).toBe(invite ? "Ryan invited you to the Mixdown beta" : "Your Mixdown sign-in link");
   }
+});
+
+// #434, ADR 0034 point 6: a link in this email would let someone register another person's address with one tap.
+test("the client's code email holds the code and no link, and reads the same as Supabase's template", () => {
+  const source = readFileSync(path.join(__dirname, "..", "..", "..", "supabase", "templates", "email_change.html"), "utf8");
+  const mail = renderCodeEmail("48271093");
+  expect(words(mail.html)).toEqual(words(source.replaceAll("{{ .Token }}", "48271093")));
+  expect(mail.subject).toBe("Your Mixdown code");
+  expect(mail.text).toContain("48271093");
+  for (const part of [mail.html, mail.text, source]) expect(part).not.toMatch(/href|https?:|TokenHash|ConfirmationURL/i);
 });

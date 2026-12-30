@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { cx } from "./cx";
 
 export type MenuItem = {
@@ -19,7 +19,9 @@ export type MenuItem = {
  * button pattern: Enter, Space or ArrowDown opens it on the first item; arrows move, Home/End jump, Escape or Tab
  * closes it, and a click outside closes it. Destructive items go last, in danger text, after a divider (above the first
  * destructive item, or above an item marked `divider`). An item is an action, or a link (`href`) to another page.
- * `variant="secondary"` draws the trigger as a secondary button, for a page header beside other buttons (#462).
+ * `variant="secondary"` draws the trigger as a secondary button, for a page header beside other buttons (#462). `trigger`
+ * puts words in it instead of the ⋯ (a client's name, #434), which `label` must then contain; `heading` is text above
+ * the items.
  *
  * The list is `position: fixed`, placed from the trigger, so a container that clips its overflow (the track sheet's
  * rounded table) can't cut it off, and above the reorder notice (z-40). It opens below, or above when there's no room
@@ -36,11 +38,15 @@ export function Menu({
   items,
   className,
   variant = "ghost",
+  trigger,
+  heading,
 }: {
   label: string;
   items: MenuItem[];
   className?: string;
   variant?: "ghost" | "secondary";
+  trigger?: ReactNode;
+  heading?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   // The highlighted item's index, or -1 for none.
@@ -176,14 +182,16 @@ export function Menu({
           "inline-flex cursor-pointer items-center justify-center rounded-control transition-colors duration-[120ms]",
           variant === "ghost"
             ? "size-8 text-muted hover:bg-surface-raised hover:text-foreground aria-expanded:bg-surface-raised aria-expanded:text-foreground"
-            : "size-control bg-surface text-foreground ring-1 ring-line-strong ring-inset hover:bg-surface-raised hover:ring-line-active aria-expanded:bg-surface-raised aria-expanded:ring-line-active",
+            : cx(trigger ? "h-control min-w-0 gap-1.5 px-2.5 text-sm font-medium" : "size-control", "bg-surface text-foreground ring-1 ring-line-strong ring-inset hover:bg-surface-raised hover:ring-line-active aria-expanded:bg-surface-raised aria-expanded:ring-line-active"),
         )}
       >
-        <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-          <circle cx="3.5" cy="8" r="1.4" />
-          <circle cx="8" cy="8" r="1.4" />
-          <circle cx="12.5" cy="8" r="1.4" />
-        </svg>
+        {trigger ?? (
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+            <circle cx="3.5" cy="8" r="1.4" />
+            <circle cx="8" cy="8" r="1.4" />
+            <circle cx="12.5" cy="8" r="1.4" />
+          </svg>
+        )}
       </button>
       {open && (
         <div
@@ -196,6 +204,11 @@ export function Menu({
           onPointerLeave={() => setActive(-1)}
           className="fixed z-50 flex min-w-52 flex-col rounded-card bg-surface-raised p-1 shadow-popover ring-1 ring-line-strong"
         >
+          {heading && (
+            <div role="none" className="mb-1 border-b border-line px-2.5 py-1.5 text-sm">
+              {heading}
+            </div>
+          )}
           {items.map((it, i) => {
             const ref = (el: HTMLElement | null) => {
               itemRefs.current[i] = el;

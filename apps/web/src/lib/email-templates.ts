@@ -324,8 +324,11 @@ type Shell = {
   noteLabel: string;
   note: string | null;
   rows: string;
-  cta: string;
-  url: string;
+  /** The button and its link. A client's code email has neither, on purpose (ADR 0034 point 5). */
+  cta?: string;
+  url?: string;
+  /** A code to type, in place of the button (#434). */
+  code?: string;
   footer: string[];
   /** The line under the button; by default the studio's (sign-in, replies). */
   hint?: string;
@@ -354,7 +357,8 @@ ${x.intro ? `<div class="muted" style="font-size:15px;line-height:22px;color:${L
 ${x.note ? `<div class="quote" style="border-left:3px solid ${L.line};padding:2px 0 2px 12px;margin-top:14px"><div class="subtle" style="font-size:12px;color:${L.subtle};margin-bottom:2px">${e(x.noteLabel)}</div><div class="fg" style="font-size:15px;line-height:22px;color:${L.fg};white-space:pre-wrap">${e(cutBody(x.note))}</div></div>` : ""}
 ${x.lead ? `<div class="lead fg" style="border-left:3px solid ${L.accentLine};padding:2px 0 2px 12px;margin-top:14px;font-size:14px;line-height:20px;color:${L.fg}">${e(x.lead)}</div>` : ""}
 ${x.rows ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:14px">${x.rows}</table>` : ""}
-<div style="margin-top:16px"><a class="cta" href="${e(x.url)}" style="display:inline-block;background:${L.primary};color:${L.onPrimary};text-decoration:none;font-weight:500;font-size:14px;padding:10px 16px;border-radius:6px">${e(x.cta)}</a></div>
+${x.code ? `<div class="fg" style="font-family:ui-monospace,Menlo,monospace;font-size:30px;line-height:40px;font-weight:600;letter-spacing:4px;color:${L.fg};margin-top:14px">${e(x.code)}</div>` : ""}
+${x.cta && x.url ? `<div style="margin-top:16px"><a class="cta" href="${e(x.url)}" style="display:inline-block;background:${L.primary};color:${L.onPrimary};text-decoration:none;font-weight:500;font-size:14px;padding:10px 16px;border-radius:6px">${e(x.cta)}</a></div>` : ""}
 <div class="subtle" style="font-size:12px;line-height:16px;color:${L.subtle};margin-top:8px">${e(x.hint ?? SIGN_IN_HINT)}</div>
 </td></tr>
 <tr><td class="subtle" style="padding:16px 4px 0;font-size:12px;line-height:18px;color:${L.subtle}">${x.footer
@@ -798,5 +802,20 @@ export function renderSignInEmail({ email, invite }: { email: string; invite: bo
     : ["Didn't ask for this? Ignore it: nobody can sign in without this email."];
   const text = [heading, sub, "", ...(intro ? [intro.replace("this button", "this link"), ""] : []), "Sign in to Mixdown:", url, "", works("link"), "", ...footer].join("\n");
   const html = shell({ subject, preview: sub, heading, sub, intro, noteLabel: "", note: null, rows: "", cta: "Sign in to Mixdown", url, hint: works("button"), footer });
+  return { subject, text, html };
+}
+
+/**
+ * The code that registers a client or signs them in (#434, ADR 0034 points 5 to 7). One email for both, as the page
+ * doesn't say which it is. No link: a link would confirm the address for whoever asked, in whichever browser it opened.
+ * Its words are also in supabase/templates/email_change.html; a unit test keeps the two the same.
+ */
+export function renderCodeEmail(code: string): RenderedEmail {
+  const subject = "Your Mixdown code";
+  const sub = "Type it on the page where you asked for it.";
+  const hint = "It works once, for an hour. Mixdown never asks for it by phone or message, so don't pass it on.";
+  const footer = ["Didn't ask for this? Ignore it: nobody can use your address without this code."];
+  const text = [subject, sub, "", code, "", hint, "", ...footer].join("\n");
+  const html = shell({ subject, preview: sub, heading: subject, sub, noteLabel: "", note: null, rows: "", code, hint, footer });
   return { subject, text, html };
 }
