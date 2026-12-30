@@ -15,8 +15,8 @@ so: they get a link at `/login`. At first sign-in they accept the beta Terms (#7
 and what they use: [the usage report](#usage-report).
 
 Tried on the local stack (2026-12-21): `npm run invite -- beta1@example.test`, the email in Mailpit, its link signed
-in. Not tried here: the hosted send, which needs `supabase/templates/magic_link.html` pasted into the hosted
-dashboard's Magic Link email template (ADR 0009, `supabase/AGENTS.md`).
+in. The app sends the email, and invites count toward the engineers' 35 sign-in emails a day
+([limits and setup](development.md#sign-in-email-on-production-adr-0035-976)).
 
 ## Usage report
 `supabase/scripts/usage.sql`, read only: paste it into the SQL Editor and run it. One row per studio, biggest first:
@@ -70,6 +70,7 @@ begin
   -- triggers queue every stored file for the audio worker (ADR 0027).
   delete from public.workspaces where id = any(studios);
   delete from private.invites where email = target; -- can't be invited back by accident (ADR 0004)
+  delete from private.sign_in_emails where user_id = uid; -- who was emailed in the last day (#976)
   delete from auth.users where id = uid;            -- profile, Terms acceptance and sessions go with it
   raise notice 'Deleted % and % studio(s)', target, cardinality(studios);
 end $$;
@@ -110,6 +111,17 @@ mistake.
 
 Not tried: Supabase backups exist only on hosted projects, so nothing here ran on the local stack.
 
+## Cloudflare's check is down
+Nobody new can open a review link or sign in while the captcha can't run (ADR 0035): they read "We couldn't check your
+browser", or "Couldn't start your listening session" when only Supabase can't reach Cloudflare. Clients who have listened before and engineers who are signed in carry on.
+1. Check it isn't one person's content blocker: try a review link in a private window, and look at
+   [Cloudflare's status page](https://www.cloudflarestatus.com/) for Turnstile.
+2. Supabase dashboard (`mixdown-dev`) → Authentication → Attack Protection: turn **Enable Captcha protection** off and save. No
+   deploy. Listen and sign-in work again; a press may take 10 seconds while the page still tries the check.
+3. Turn it back on once Turnstile is up. The secret key is in 1Password.
+
+Tried on the local stack (2026-12-30), with Cloudflare blocked: refused with the captcha on, let in with it off.
+
 ## Where errors are reported
 - **Sentry** (ADR 0031, #735): errors from production's server and browsers, emailed to RG on each new issue. Setup
   and what is scrubbed: development.md, "Error reports on production".
@@ -119,6 +131,8 @@ Not tried: Supabase backups exist only on hosted projects, so nothing here ran o
   (`select version_id, attempts, last_error from private.audio_jobs where done_at is null and last_error is not null;`).
 - **Emails**: a send that failed keeps its `last_error` in `private.email_outbox`
   (`select kind, attempts, last_error from private.email_outbox where sent_at is null and last_error is not null;`).
+- **Sign-in email** (#976): Vercel's logs for `/api/auth/send-email`; Sentry when our server failed or a day's allowance ran
+  out ([how to let someone in](development.md#sign-in-email-on-production-adr-0035-976)).
 - **The nightly audio backup**: GitHub emails the repo owner when a run fails. If its log says `--max-delete threshold
   reached`: [The backup stopped on too many deletes](#the-backup-stopped-on-too-many-deletes).
 

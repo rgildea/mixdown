@@ -11,6 +11,7 @@ import {
   mayStartSend,
   MAX_EMAIL_BODY,
   renderClientCommentEmail,
+  renderSignInEmail,
   SEND_DEADLINE_MS,
   type EmailComment,
 } from "../src/lib/email-templates";
@@ -151,4 +152,28 @@ test("a reply sorts at its parent's time and says what it answers", () => {
   expect(mail.text).toContain("v4 · Reply to R.G. at 1:23 · J.M.");
   expect(mail.html).toContain("Reply to R.G.");
   expect(mail.html).toContain(">1:23<");
+});
+
+// #976: our app sends the sign-in email; previews still send Supabase's template. The words must stay the same.
+test("the sign-in email and the invite read the same as Supabase's template", () => {
+  const source = readFileSync(path.join(__dirname, "..", "..", "..", "supabase", "templates", "magic_link.html"), "utf8");
+  const words = (html: string) =>
+    html
+      .replace(/<style>[\s\S]*?<\/style>|<!--[\s\S]*?-->|<div style="display:none.*?<\/div>/g, "")
+      .replace(/<b [^>]*>|<\/b>/g, "")
+      .replace(/<[^>]+>/g, "\n")
+      .replaceAll("&#39;", "'").replaceAll("&nbsp;", " ")
+      .split("\n").map((line) => line.trim()).filter(Boolean);
+  const url = "https://mixdown.audio/auth/callback?token_hash=abc&type=email";
+  for (const invite of [false, true]) {
+    const template = source
+      .replace(/{{ if \.Data\.invite }}(.*?)(?:{{ else }}(.*?))?{{ end }}/g, (_, yes: string, no = "") => (invite ? yes : no))
+      .replaceAll("{{ .Email }}", "a@example.test").replaceAll("{{ .RedirectTo }}", "https://mixdown.audio/auth/callback").replaceAll("{{ .TokenHash }}", "abc");
+    const mail = renderSignInEmail({ email: "a@example.test", invite }, url);
+    expect(words(mail.html)).toEqual(words(template));
+    expect(mail.html).toContain(`href="${escapeHtml(url)}"`);
+    expect(template).toContain(`href="${escapeHtml(url)}"`);
+    expect(mail.text).toContain(url);
+    expect(mail.subject).toBe(invite ? "Ryan invited you to the Mixdown beta" : "Your Mixdown sign-in link");
+  }
 });

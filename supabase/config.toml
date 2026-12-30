@@ -227,11 +227,11 @@ token_verifications = 30
 # Number of Web3 logins that can be made in a 5 minute interval per IP address.
 web3 = 30
 
-# Configure one of the supported captcha providers: `hcaptcha`, `turnstile`.
-# [auth.captcha]
-# enabled = true
-# provider = "hcaptcha"
-# secret = ""
+# Captcha: on in production only, from its dashboard (ADR 0035). To try it locally: docs/development.md, "Captcha".
+[auth.captcha]
+enabled = false
+provider = "turnstile"
+secret = ""
 
 [auth.email]
 # Allow/disallow the email provider. When false, users can't sign up or sign in with email.
@@ -250,7 +250,7 @@ secure_password_change = false
 # Controls the minimum amount of time that must pass before sending another signup confirmation or password reset email.
 max_frequency = "1s"
 # Number of characters used in the email OTP.
-otp_length = 6
+otp_length = 8
 # Number of seconds before the email OTP expires (defaults to 1 hour).
 otp_expiry = 3600
 
@@ -267,8 +267,8 @@ enabled = false
 # admin_email = "admin@email.com"
 # sender_name = "Admin"
 
-# token_hash links (ADR 0009): work across browsers/devices. The hosted projects need the Magic Link template and
-# subject pasted into Authentication -> Emails. It is also the invite email (#733): `npm run invite` sets the
+# token_hash links (ADR 0009): work across browsers/devices. Only preview branches send this template: elsewhere our app
+# sends the email (`renderSignInEmail`, #976; a unit test keeps the words the same). It is also the invite email (#733): `npm run invite` sets the
 # account's `invite` flag for that one send. The Invite user template below is not sent by anything.
 [auth.email.template.magic_link]
 subject = "{{ if .Data.invite }}Ryan invited you to the Mixdown beta{{ else }}Your Mixdown sign-in link{{ end }}"
@@ -306,6 +306,14 @@ max_frequency = "5s"
 # timebox = "24h"
 # Force log out if the user has been inactive longer than the specified duration.
 # inactivity_timeout = "8h"
+
+# Every sign-in email goes to our server, which decides and sends it (ADR 0035, #976). Off here because preview branches
+# read this file and their app can't send email; `npm run db:start` turns it on for the local stack and CI. The app must be
+# running to get a sign-in email. The secret is a local dev value, the same as in apps/web/.env.example.
+[auth.hook.send_email]
+enabled = false
+uri = "http://host.docker.internal:3000/api/auth/send-email"
+secrets = "v1,whsec_bG9jYWwtZGV2LXNlbmQtZW1haWwtaG9vay1zZWNyZXQ="
 
 # This hook runs before a new user is created and allows developers to reject the request based on the incoming user object.
 # [auth.hook.before_user_created]

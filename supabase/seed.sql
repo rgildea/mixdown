@@ -11,3 +11,6 @@ select vault.create_secret('local-dev-email-worker-key', 'email_worker_key', 'No
 -- The audio worker's key (ADR 0026, #455). Local only: AUDIO_WORKER_KEY in apps/web/.env.example matches it. No
 -- `audio_work_url`, so the local pg_cron job never calls out; the upload starts the worker route itself (after()).
 select vault.create_secret('local-dev-audio-worker-key', 'audio_worker_key', 'Audio worker key (local dev)');
+
+-- The sign-in email key (ADR 0035, #976). Local only: SIGN_IN_EMAIL_KEY in apps/web/.env.example matches it.
+select vault.create_secret('local-dev-sign-in-email-key', 'sign_in_email_key', 'Sign-in email key (local dev)');

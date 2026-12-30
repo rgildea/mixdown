@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { captchaKey } from "@/lib/env";
 import { pageTitle } from "@/lib/project-rules";
 import { Alert } from "@/components/ui";
 import { TermsNote } from "@/components/terms-note";
@@ -19,7 +20,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
       <main className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center gap-6 py-10">
         <h1 className="text-title font-semibold">Sign in to Mixdown</h1>
         {error && <Alert tone="danger">{LINK_ERROR}</Alert>}
-        <LoginForm next={typeof next === "string" ? next : undefined} />
+        <LoginForm next={typeof next === "string" ? next : undefined} captchaKey={captchaKey()} />
         <TermsNote action="signing in" />
       </main>
     </div>
