@@ -3,7 +3,7 @@ import { Tag, Wordmark } from "@/components/ui";
 import { ThemeSwitch } from "@/components/theme-switch";
 import { TERMS_SHORT, TERMS_VERSION, termsUpdatedLabel } from "@/lib/terms";
 
-// The basic beta Terms and privacy notice (#222), text approved by RG on 2026-11-27; client email lines added by #262 and #456; Sentry by #735; link opens by #727; plays by #454. Public: no sign-in, no data.
+// The basic beta Terms and privacy notice (#222), text approved by RG on 2026-11-27; client email lines added by #262 and #456; Sentry by #735; link opens by #727; plays by #454; Turnstile by #23. Public: no sign-in, no data.
 // The full Terms of Service and privacy policy replace it before public beta (#146). Changing the text below means
 // bumping TERMS_VERSION and TERMS_UPDATED, and a migration replacing private.terms_version() (ADR 0032).
 export const metadata: Metadata = { title: "Terms and privacy · Mixdown" };
@@ -173,11 +173,22 @@ export default function TermsPage() {
           <Section n="04" title="Who processes it">
             <ul className="flex list-disc flex-col gap-1 pl-5">
               <li><strong className="font-semibold text-foreground">Supabase</strong>: database and sign-in</li>
-              <li><strong className="font-semibold text-foreground">Cloudflare R2</strong>: audio storage</li>
+              <li>
+                <strong className="font-semibold text-foreground">Cloudflare</strong>: audio storage (R2), and a check that
+                you&apos;re not a bot (Turnstile)
+              </li>
               <li><strong className="font-semibold text-foreground">Vercel</strong>: hosting</li>
               <li><strong className="font-semibold text-foreground">Resend</strong>: email</li>
               <li><strong className="font-semibold text-foreground">Sentry</strong>: error reports</li>
             </ul>
+            <p>
+              Turnstile runs when you first press Listen on a review link, or ask for a sign-in link. Cloudflare sees your IP
+              address and details of your browser, and also uses them to get better at spotting bots:{" "}
+              <a href="https://www.cloudflare.com/turnstile-privacy-policy/" className="underline hover:text-foreground">
+                Cloudflare&apos;s Turnstile privacy notice
+              </a>
+              .
+            </p>
             <p>These providers may store data outside your country.</p>
           </Section>
           <Section n="05" title="Deleting your data">

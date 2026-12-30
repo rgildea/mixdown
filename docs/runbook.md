@@ -111,6 +111,17 @@ mistake.
 
 Not tried: Supabase backups exist only on hosted projects, so nothing here ran on the local stack.
 
+## Cloudflare's check is down
+Nobody new can open a review link or sign in while the captcha can't run (ADR 0035): they read "We couldn't check your
+browser", or "Couldn't start your listening session" when only Supabase can't reach Cloudflare. Clients who have listened before and engineers who are signed in carry on.
+1. Check it isn't one person's content blocker: try a review link in a private window, and look at
+   [Cloudflare's status page](https://www.cloudflarestatus.com/) for Turnstile.
+2. Supabase dashboard (`mixdown-dev`) → Authentication → Attack Protection: turn **Enable Captcha protection** off and save. No
+   deploy. Listen and sign-in work again; a press may take 10 seconds while the page still tries the check.
+3. Turn it back on once Turnstile is up. The secret key is in 1Password.
+
+Tried on the local stack (2026-12-30), with Cloudflare blocked: refused with the captcha on, let in with it off.
+
 ## Where errors are reported
 - **Sentry** (ADR 0031, #735): errors from production's server and browsers, emailed to RG on each new issue. Setup
   and what is scrubbed: development.md, "Error reports on production".

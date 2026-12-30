@@ -456,6 +456,47 @@ To let someone in who has used up their share: `delete from private.sign_in_emai
 Locally `npm run db:start` turns the hook on, so a sign-in email needs the app running. Previews keep Supabase's own
 sender, without these limits. Signing in and out a lot locally? `npm run db:clear-emails` starts the counts again.
 
+## Captcha (ADR 0035, #23)
+Listen (only without a session yet) and Send on `/login` run Cloudflare Turnstile (`src/lib/captcha.ts`,
+`components/use-captcha.tsx`) and send its token along. **Supabase** checks the token, and it works once: never check it
+in our code. **Cost: $0.** Supabase refuses every new session and sign-in email without a token while its captcha is
+on, so the order below matters.
+
+| Where | Site key | Supabase's captcha |
+|---|---|---|
+| Production | `TURNSTILE_SITE_KEY` in Vercel | On, with the secret key |
+| Local, CI, previews | Unset: the pages run no check | Off |
+
+The admin key skips the captcha, so `npm run invite` works either way. The E2E tests sign in through the form: run them
+with the captcha off.
+
+Turning it on, once, after the code is live:
+1. **Cloudflare → Turnstile → Add widget**: mode Managed, hostname `mixdown.audio` only. A new visitor on
+   `mixdown-three.vercel.app` can then no longer press Listen or sign in there.
+2. **Vercel** (Production): `TURNSTILE_SITE_KEY` = the site key. Redeploy.
+3. **Check before the switch:** on production press Listen in a private window. It opens as before, and the browser's
+   network tab shows a request to `challenges.cloudflare.com`.
+4. **Supabase → Authentication → Attack Protection** (its docs say Bot and Abuse Protection): Enable Captcha protection, provider Turnstile, the secret key. Save.
+5. **Check at once**, on a phone and a Mac: Listen in a private window, then a sign-in link from `/login`. If either is
+   refused, turn the switch in step 4 off again: that needs no deploy.
+6. The raw API refuses both without a token (`captcha_failed`):
+   ```bash
+   curl -s -X POST "https://<project-ref>.supabase.co/auth/v1/signup" -H "apikey: <anon key>" \
+     -H "Content-Type: application/json" -d '{}'
+   ```
+
+If Cloudflare is down: [the runbook](runbook.md#cloudflares-check-is-down).
+
+**To run with it locally**, with [Cloudflare's test keys](https://developers.cloudflare.com/turnstile/troubleshooting/testing/)
+(this site key always passes; `3x00000000000000000000FF` always shows a checkbox):
+```bash
+npm run db:stop
+SUPABASE_AUTH_CAPTCHA_ENABLED=true SUPABASE_AUTH_CAPTCHA_SECRET=1x0000000000000000000000000000000AA \
+  npm run db:start
+TURNSTILE_SITE_KEY=1x00000000000000000000AA npm run dev
+```
+`npm run db:stop && npm run db:start` turns it off again.
+
 ## Audio worker on production and previews (ADR 0026, #455)
 The worker makes each version's client preview with ffmpeg in `/api/audio/work`. Uploads and Try again poke that route
 themselves (`pokeAudioWorker`, at `siteUrl()`), so it needs only its key to work; production also gets the

@@ -40,6 +40,8 @@ export async function sendMagicLink(_prev: LoginState, formData: FormData): Prom
       // so there's no invited-but-unregistered window to claim (ADR 0004, PR #50 review).
       shouldCreateUser: false,
       emailRedirectTo: `${origin}/auth/callback`,
+      // From the page's check (ADR 0035, #23). Supabase verifies it, and a token works once: never check it here.
+      captchaToken: String(formData.get("captcha") ?? "") || undefined,
     },
   });
 
@@ -50,6 +52,12 @@ export async function sendMagicLink(_prev: LoginState, formData: FormData): Prom
     const message = error.code?.startsWith("over_")
       ? "Too many attempts. Wait a minute and try again."
       : "Too many sign-in emails. Use the last one we sent, or try again later.";
+    return { status: "error", message, email };
+  }
+  if (error?.code === "captcha_failed") {
+    console.warn("signInWithOtp:", error.status, error.code, error.message);
+    const message =
+      "We couldn't check your browser. Turn off any ad or content blocker for this page and try again, or sign in from another browser.";
     return { status: "error", message, email };
   }
   // Our own server sends the email (#976), so a failure is ours to say. When our server is

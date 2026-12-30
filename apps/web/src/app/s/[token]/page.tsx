@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { ButtonLink } from "@/components/ui";
 import { ReviewMessagePage } from "@/components/review-header";
 import { getSessionUser } from "@/lib/auth";
+import { captchaKey } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
 import { SHARE_TOKEN } from "@/lib/share-token";
 import { TermsNote } from "@/components/terms-note";
@@ -254,7 +255,7 @@ export default async function SharePage({ params }: PageProps<"/s/[token]">) {
               `${client} first sees a short page with your studio name${own.password_set_at ? "" : ", the project"} and a Listen button, then the review page.`
             )}
           </p>
-          {!own.revoked_at && !closed && <OpenButton token={token} label="Preview as client" />}
+          {!own.revoked_at && !closed && <OpenButton token={token} label="Preview as client" captchaKey={captchaKey()} />}
           <ButtonLink href={`/projects/${own.project_id}`} variant="link">
             Back to project
           </ButtonLink>
@@ -275,7 +276,7 @@ export default async function SharePage({ params }: PageProps<"/s/[token]">) {
           Signed in as <span className="font-medium text-foreground">{user.email ?? "your account"}</span>. The mixes will be added to
           this account.
         </p>
-        <OpenButton token={token} password={landing.state === "password"} studio={studio} />
+        <OpenButton token={token} password={landing.state === "password"} studio={studio} captchaKey={captchaKey()} />
         <TermsNote action="listening" />
       </Shell>
     );
@@ -293,7 +294,7 @@ export default async function SharePage({ params }: PageProps<"/s/[token]">) {
       <p className="text-muted">
         {landing.state === "password" ? "They added a password. Type the one they gave you." : "No account needed. Listen in your browser."}
       </p>
-      <OpenButton token={token} password={landing.state === "password"} studio={studio} />
+      <OpenButton token={token} password={landing.state === "password"} studio={studio} captchaKey={captchaKey()} />
       <TermsNote action="listening" />
     </Shell>
   );
