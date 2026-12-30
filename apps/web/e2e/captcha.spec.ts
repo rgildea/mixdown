@@ -20,7 +20,7 @@ async function withSiteKey(page: Page) {
     const rows: Row[] = [];
     let push = (row: Row) => Array.prototype.push.call(rows, row);
     Object.defineProperty(rows, "push", {
-      get: () => ([kind, text]: Row) => push([kind, text?.replace('"captchaKey":null', '"captchaKey":"test-key"')]),
+      get: () => ([kind, text]: Row) => push([kind, text?.replaceAll('"captchaKey":null', '"captchaKey":"test-key"')]),
       set: (next: typeof push) => (push = next),
     });
     Object.assign(self, { __next_f: rows });
@@ -146,4 +146,23 @@ test("with the check blocked, sign-in still works while Supabase's captcha is of
   await expect(page.getByRole("status")).toContainText(email);
   expect(blocked).toBe(1);
   expect(await messagesTo(email)).toHaveLength(1);
+});
+
+test("a check that never answers holds Listen back for 10 seconds, no longer", async ({ page, browser }) => {
+  const { sharePath } = await engineerShares(page, `Captcha slow ${Date.now()}`);
+  const { ctx, page: client } = await clientPage(browser);
+  await client.clock.install();
+  await withSiteKey(client);
+  let asked = 0;
+  await client.route(TURNSTILE, () => void asked++); // left hanging
+  const tokens = guestSessionTokens(client);
+  await client.goto(sharePath);
+  await client.getByRole("button", { name: "Listen" }).click();
+  await expect.poll(() => asked).toBe(1);
+  await client.clock.runFor(9_000);
+  expect(tokens).toEqual([]);
+  await client.clock.runFor(1_100);
+  await expect(client).toHaveURL(/\/review\//); // without a token, so Supabase decides (its captcha is off here)
+  expect(tokens).toEqual([undefined]);
+  await ctx.close();
 });

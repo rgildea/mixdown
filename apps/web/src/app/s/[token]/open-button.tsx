@@ -2,13 +2,13 @@
 
 import { useRouter } from "next/navigation";
 import { useId, useState, useTransition } from "react";
-import { isAuthApiError, isAuthSessionMissingError } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
 import { Button, ErrorText, Input } from "@/components/ui";
 import { BusyActions, type BusyStep } from "@/components/busy-block";
 import { useCaptcha } from "@/components/use-captcha";
 import { useRefocusOnError } from "@/components/use-refocus-on-error";
 import { redeemSharedVersion } from "./actions";
+import { ensureSession } from "./guest-session";
 
 /**
  * Listen on a link's landing. With `password` (#428, mockups C1 to C3 of the #538 flow review) a Password field sits
@@ -44,36 +44,11 @@ export function OpenButton({
     start(async () => {
       setError(null);
       try {
-        // Sign in anonymously IN THE BROWSER, only if there's no valid session yet, so the rate limit
-        // is per visitor. The session cookie is then sent with the Server Action below.
-        // getUser() checks the session with Supabase (getSession() only reads the cookie). Only a
-        // definite "no session" or "this session/user is gone" (401/403, e.g. its anonymous user was
-        // cleaned up) replaces the session. Any other error (offline, 5xx, 429) keeps it: dropping it
-        // would lose the client's earlier grants, or log an engineer out over a network blip.
-        const supabase = createClient();
-        const { data, error: userError } = await supabase.auth.getUser();
-        if (!data.user) {
-          const noSession = !userError || isAuthSessionMissingError(userError);
-          const deadSession =
-            isAuthApiError(userError) && (userError.status === 401 || userError.status === 403);
-          if (!noSession && !deadSession) {
-            setError("Couldn't reach the server. Try again.");
-            return;
-          }
-          if (deadSession) await supabase.auth.signOut({ scope: "local" });
-          const { error: signInError } = await supabase.auth.signInAnonymously({
-            options: { captchaToken: await captcha.check() },
-          });
-          if (signInError) {
-            setError(
-              signInError.status === 429
-                ? "Too many listening sessions were started from your network. Try again in a few minutes."
-                : signInError.code === "captcha_failed"
-                  ? "We couldn't check your browser. Turn off any ad or content blocker for this page and try again, or open the link in another browser."
-                  : "Couldn't start your listening session. Try again.",
-            );
-            return;
-          }
+        // The session cookie is then sent with the Server Action below.
+        const failed = await ensureSession(createClient(), captcha.check);
+        if (failed) {
+          setError(failed);
+          return;
         }
         const r = await redeemSharedVersion(token, password ? typed : undefined);
         if ("projectId" in r) router.push(`/review/${r.projectId}`);

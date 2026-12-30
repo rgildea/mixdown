@@ -41,7 +41,7 @@ export async function requestMagicLink(page: Page, email: string, path = "/login
 
   // Tests ask for far more links than our daily allowances let through (#976), so start from none sent. The test of the
   // limits has rows of its own (auth.spec.ts), which other workers must leave alone.
-  adminSql("delete from private.sign_in_emails where recipient_email not like 'at-limit-%'");
+  clearSentEmails();
   await page.goto(path);
   await page.getByLabel("Email").fill(email);
   const seenIds = new Set((await messagesTo(email)).map((m) => m.ID));
@@ -77,3 +77,17 @@ export async function signIn(page: Page, email: string) {
   await expect(page).toHaveURL("/projects");
   savedSessions.set(email, (await ctx.cookies()).filter((c) => SESSION.test(c.name)));
 }
+
+/** Waits for an email to `email` that isn't in `seenIds` and returns the 8-digit code in it, having checked it holds no link (#434). */
+export async function newCode(email: string, seenIds: Set<string>): Promise<string> {
+  let fresh: Summary | undefined;
+  await expect
+    .poll(async () => (fresh = (await messagesTo(email)).find((m) => !seenIds.has(m.ID)))?.Subject, { timeout: 20_000 })
+    .toBe("Your Mixdown code");
+  const msg = (await (await fetch(`${MAILPIT}/api/v1/message/${fresh!.ID}`)).json()) as { HTML: string; Text: string };
+  expect(msg.HTML + msg.Text).not.toMatch(/href|https?:/);
+  return /\b\d{8}\b/.exec(msg.Text)![0];
+}
+
+/** Forgets the sign-in emails and codes sent so far, which would use up the day's allowances (#976). The rows of the tests about the limits stay. */
+export const clearSentEmails = () => adminSql("delete from private.sign_in_emails where recipient_email not like 'at-limit-%'");

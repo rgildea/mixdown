@@ -122,10 +122,15 @@ export async function getMyComments(projectId: string, userId: string): Promise<
   }));
 }
 
+/** The name a client gave with their first comment or review (#634), or "" before that. */
+export function displayName(user: User): string {
+  const name = user.user_metadata.display_name;
+  return typeof name === "string" ? name : "";
+}
+
 export async function getCommenter(user: User | null): Promise<Commenter> {
   if (user && (await isEngineer())) return { id: user.id, name: await getProfileName(user.id), kind: "engineer" };
-  const name = user?.user_metadata?.display_name;
-  return { id: user?.id ?? null, name: typeof name === "string" ? name : "", kind: "client" };
+  return { id: user?.id ?? null, name: user ? displayName(user) : "", kind: "client" };
 }
 
 /**
