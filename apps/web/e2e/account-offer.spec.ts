@@ -159,6 +159,13 @@ test("signing in from the name field keeps the comment and its time, and posts i
   await expect(signIn).toBeFocused();
   await expect(text).toHaveValue("Snare up a touch");
   await client.keyboard.press("Enter");
+  await expect(dialog.getByLabel("Your email")).toBeFocused();
+  // Closed and opened again before the browser has reported the close, as a quick Escape and Enter can: not left empty.
+  await signIn.evaluate((button: HTMLElement) => {
+    document.querySelector<HTMLDialogElement>("dialog[open]")!.close();
+    button.click();
+  });
+  await expect(dialog.getByLabel("Your email")).toBeFocused();
   const code = await askForCodeIn(dialog, email);
   await client.keyboard.type(code);
   await client.keyboard.press("Enter");
