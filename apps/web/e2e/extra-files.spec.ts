@@ -19,7 +19,7 @@ const files = (page: Page) => page.getByRole("region", { name: "Files" });
 async function clientOpens(browser: Browser, sharePath: string) {
   const { ctx, page } = await clientPage(browser);
   await page.goto(sharePath);
-  await page.getByRole("button", { name: "Listen" }).click();
+  await page.getByRole("button", { name: "Listen", exact: true }).click();
   await expect(page).toHaveURL(/\/review\//);
   return { ctx, client: page };
 }

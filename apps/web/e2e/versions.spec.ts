@@ -63,7 +63,7 @@ test("upload v1, then v2 from the project page: it and the share link play v2", 
   const ctx = await browser.newContext();
   const client = await ctx.newPage();
   await client.goto(sharePath);
-  await client.getByRole("button", { name: "Listen" }).click();
+  await client.getByRole("button", { name: "Listen", exact: true }).click();
   await expect(client).toHaveURL(/\/review\//);
   // The client sees the version's name (#131), never its file name.
   await expect(versionRegion(client)).toContainText("second mix");
@@ -264,7 +264,7 @@ test("switching versions keeps the playhead and shows that version's waveform an
   const ctx = await browser.newContext();
   const client = await ctx.newPage();
   await client.goto(sharePath);
-  await client.getByRole("button", { name: "Listen" }).click();
+  await client.getByRole("button", { name: "Listen", exact: true }).click();
   await expect(client).toHaveURL(/\/review\//);
   await expect(picker(client)).toHaveAccessibleName(/^Mix version: v2\b/);
   await choose(client, 1);
@@ -875,7 +875,7 @@ test("uploading v2 makes it current; making v1 current makes the project page an
   const ctx = await browser.newContext();
   const client = await ctx.newPage();
   await client.goto(sharePath);
-  await client.getByRole("button", { name: "Listen" }).click();
+  await client.getByRole("button", { name: "Listen", exact: true }).click();
   await expect(client).toHaveURL(/\/review\//);
   await expect(versionRegion(client)).toContainText("first mix");
   await expectCurrent(client, 1);

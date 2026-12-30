@@ -21,12 +21,12 @@ test("the header says Not opened yet until a client's review page shows, then Op
   // Nor is the landing page, before Listen.
   const { ctx, page: client } = await clientPage(browser);
   await client.goto(sharePath);
-  await expect(client.getByRole("button", { name: "Listen" })).toBeVisible();
+  await expect(client.getByRole("button", { name: "Listen", exact: true })).toBeVisible();
   await page.goto(projectUrl);
   await expect(line(page)).toContainText("Not opened yet. Shared ");
 
   const first = opened(client);
-  await client.getByRole("button", { name: "Listen" }).click();
+  await client.getByRole("button", { name: "Listen", exact: true }).click();
   expect((await first).status()).toBe(204);
   await expect(client.getByText("The studio can see when this link was opened and what was played.")).toBeVisible();
   await page.reload();

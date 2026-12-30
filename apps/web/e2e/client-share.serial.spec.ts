@@ -13,7 +13,7 @@ test("Listen creates exactly one anonymous user, and coming back creates none", 
 
   await client.goto(sharePath);
   expect(await adminAnonymousUserCount()).toBe(anonBefore); // viewing the link creates no user
-  await client.getByRole("button", { name: "Listen" }).click();
+  await client.getByRole("button", { name: "Listen", exact: true }).click();
   await expect(client).toHaveURL(/\/review\//);
   expect(await adminAnonymousUserCount()).toBe(anonBefore + 1); // one, not one per retry or render
 
@@ -37,7 +37,7 @@ test("the redeem action never creates users: replayed without a session it is re
     }
   });
   await client.goto(sharePath);
-  await client.getByRole("button", { name: "Listen" }).click();
+  await client.getByRole("button", { name: "Listen", exact: true }).click();
   await expect(client).toHaveURL(/\/review\//);
   expect(captured).not.toBeNull();
 

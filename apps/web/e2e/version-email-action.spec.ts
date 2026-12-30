@@ -13,7 +13,7 @@ test("a studio member, a cross-site request and a bad address can't set a client
   const { projectId, sharePath } = await engineerShares(page, `Email action ${Date.now()}`);
   const { ctx, page: client } = await clientPage(browser);
   await client.goto(sharePath);
-  await client.getByRole("button", { name: "Listen" }).click();
+  await client.getByRole("button", { name: "Listen", exact: true }).click();
   await expect(client).toHaveURL(/\/review\//);
   const card = client.getByRole("region", { name: "Email updates" });
   await card.getByRole("button", { name: "Email me" }).click(); // opens the field (#465)

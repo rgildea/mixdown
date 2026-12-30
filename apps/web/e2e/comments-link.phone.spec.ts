@@ -33,7 +33,7 @@ test("the link counts this version's comments, follows a new one, and jumps to t
   const ctx = await browser.newContext({ viewport: page.viewportSize(), isMobile: true, hasTouch: true });
   const client = await ctx.newPage();
   await client.goto(sharePath);
-  await client.getByRole("button", { name: "Listen" }).click();
+  await client.getByRole("button", { name: "Listen", exact: true }).click();
   await expect(client).toHaveURL(/\/review\//);
   await expect(client.getByTestId("comments-link").getByRole("link", { name: "1 comment" })).toBeVisible();
   await ctx.close();

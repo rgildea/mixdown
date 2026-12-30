@@ -69,7 +69,7 @@ test("a client sees only the mark: no sign out, no email, no preview line", asyn
   const { ctx, page: client } = await clientPage(browser);
   await client.goto(sharePath);
   await expectClientHeader(client);
-  await client.getByRole("button", { name: "Listen" }).click();
+  await client.getByRole("button", { name: "Listen", exact: true }).click();
   await expect(client.getByRole("heading", { name: title })).toBeVisible();
   await expectClientHeader(client);
   await expect(client.getByText(DEV)).toHaveCount(0);
@@ -92,7 +92,7 @@ test("another studio's engineer on the link gets their own header, without the p
   const otherPage = await other.newPage();
   await signIn(otherPage, DEV2);
   await otherPage.goto(sharePath);
-  await otherPage.getByRole("button", { name: "Listen" }).click();
+  await otherPage.getByRole("button", { name: "Listen", exact: true }).click();
   await expect(otherPage.getByRole("heading", { name: title })).toBeVisible();
   await expectEngineerHeader(otherPage, DEV2);
   await expect(otherPage.getByText("Client preview.")).toHaveCount(0);

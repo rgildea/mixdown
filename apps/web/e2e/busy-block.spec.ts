@@ -111,7 +111,7 @@ test("Listen on a link and Release files stay busy until the next page shows", a
   await client.goto(sharePath);
   await slowPage(client, /^\/review\//);
   let watched = await watch(client, { selector: "h1", text: "Project " });
-  await client.getByRole("button", { name: "Listen" }).click();
+  await client.getByRole("button", { name: "Listen", exact: true }).click();
   expect(await watched()).toMatchObject({ steps: ["Opening the mixes…"], gaps: 0 });
   await ctx.close();
 

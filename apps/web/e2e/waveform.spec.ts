@@ -237,7 +237,7 @@ test("the client's listen page draws the waveform too", async ({ page, browser }
   const ctx = await browser.newContext();
   const client = await ctx.newPage();
   await client.goto(sharePath);
-  await client.getByRole("button", { name: "Listen" }).click();
+  await client.getByRole("button", { name: "Listen", exact: true }).click();
   await expect(client).toHaveURL(/\/review\//);
   await expect(client.getByRole("region", { name: "Mix" })).toContainText("0:10");
   await expect(client.getByTestId("waveform")).toHaveAttribute("data-ready", "true");

@@ -44,7 +44,7 @@ test("the owner names the studio, and clients see it on the link and the review 
     await expect(client.getByRole("heading", { name: `${studio} shared mixes with you` })).toBeVisible();
     await expect(client.getByTestId("shared-project")).toContainText(title);
 
-    await client.getByRole("button", { name: "Listen" }).click();
+    await client.getByRole("button", { name: "Listen", exact: true }).click();
     await expect(client).toHaveURL(/\/review\//);
     await expect(client.getByRole("heading", { name: title })).toBeVisible();
     await expect(client.getByText(`From ${studio}`)).toBeVisible();
@@ -60,7 +60,7 @@ test("the owner names the studio, and clients see it on the link and the review 
     const guest = await guestCtx.newPage();
     await signIn(guest, DEV);
     await guest.goto(sharePath);
-    await guest.getByRole("button", { name: "Listen" }).click();
+    await guest.getByRole("button", { name: "Listen", exact: true }).click();
     await expect(guest).toHaveTitle(`${title} · ${studio}`);
     await guest.goto(`/projects/${track.project_id}/record`);
     await expect(guest.getByRole("heading", { name: "Project not found" })).toBeVisible();

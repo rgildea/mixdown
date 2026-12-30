@@ -140,7 +140,7 @@ test("the studio records a client's review, the client sees it, and the studio w
   await closeShare(page);
   const guest = await clientPage(browser);
   await guest.page.goto(sharePath);
-  await guest.page.getByRole("button", { name: "Listen" }).click();
+  await guest.page.getByRole("button", { name: "Listen", exact: true }).click();
   await expect(sheet(guest.page).getByRole("row", { name: a, exact: true })).toContainText("Approved");
   await expect(sheet(guest.page).getByRole("row", { name: a, exact: true })).toContainText("J.M. · recorded by the studio");
   await expect(sheet(guest.page).getByRole("row", { name: b, exact: true })).toContainText("recorded by the studio");
@@ -254,7 +254,7 @@ test("tamper: a guest or another studio can't record a review for the client (ra
 
   const { ctx, page: client } = await clientPage(browser);
   await client.goto(sharePath);
-  await client.getByRole("button", { name: "Listen" }).click();
+  await client.getByRole("button", { name: "Listen", exact: true }).click();
   await expect(client).toHaveURL(/\/review\//);
   const { auth, anon } = publicAuth();
   const rest = auth.replace(/\/auth\/v1$/, "/rest/v1");

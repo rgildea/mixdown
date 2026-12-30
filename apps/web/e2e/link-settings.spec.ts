@@ -16,7 +16,7 @@ const comments = (page: Page) => page.getByRole("region", { name: "Comments" }).
 
 async function openAsClient(page: Page, sharePath: string) {
   await page.goto(sharePath);
-  await page.getByRole("button", { name: "Listen" }).click();
+  await page.getByRole("button", { name: "Listen", exact: true }).click();
   await expect(page).toHaveURL(/\/review\//);
 }
 
@@ -254,7 +254,7 @@ test("the link's settings can be set before it exists and go with Create link (#
   await client.goto(sharePath);
   await expect(client.getByText("They added a password.")).toBeVisible();
   await client.getByLabel("Password").fill("paper-lanterns-draft");
-  await client.getByRole("button", { name: "Listen" }).click();
+  await client.getByRole("button", { name: "Listen", exact: true }).click();
   await expect(client).toHaveURL(/\/review\//);
   await expect(client.getByRole("region", { name: "Message from the studio" })).toContainText("Draft note for the first visit");
 

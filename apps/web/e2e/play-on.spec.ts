@@ -104,7 +104,7 @@ test("the client's album plays on too", async ({ page, browser }) => {
 
   const client = await clientPage(browser);
   await client.page.goto(sharePath);
-  await client.page.getByRole("button", { name: "Listen" }).click();
+  await client.page.getByRole("button", { name: "Listen", exact: true }).click();
   await expect(client.page.getByText("Track 1 of 2")).toBeVisible();
   await tag(client.page);
   await client.page.getByTestId("play-pause").click();

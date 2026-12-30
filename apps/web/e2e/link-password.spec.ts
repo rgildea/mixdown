@@ -18,7 +18,7 @@ test("the studio adds a password; a client already in types it; the raw API can'
   await client.goto(sharePath);
   // Without a password the landing names the project and its artist (#701 C1).
   await expect(client.getByTestId("shared-project")).toContainText("The Testers");
-  await client.getByRole("button", { name: "Listen" }).click();
+  await client.getByRole("button", { name: "Listen", exact: true }).click();
   await expect(client).toHaveURL(/\/review\//);
   const reviewUrl = client.url();
 
@@ -74,7 +74,7 @@ test("the studio adds a password; a client already in types it; the raw API can'
   await expect(client.getByText("They added a password. Type the one they gave you.")).toBeVisible();
   // With one it says nothing about the project until the password is typed (#701 C1, ADR 0004 amended).
   await expect(client.getByTestId("shared-project")).toHaveCount(0);
-  await client.getByRole("button", { name: "Listen" }).click();
+  await client.getByRole("button", { name: "Listen", exact: true }).click();
   await expect(client.getByText("Type the password.")).toBeVisible();
   await client.getByLabel("Password").fill("paper-lanterns");
   // While it's checked the field ignores typing and deleting, so nothing typed is lost when it's refused (#998).
@@ -84,7 +84,7 @@ test("the studio adds a password; a client already in types it; the raw API can'
     if (route.request().method() === "POST") await held;
     await route.continue();
   });
-  await client.getByRole("button", { name: "Listen" }).click();
+  await client.getByRole("button", { name: "Listen", exact: true }).click();
   await expect(client.getByLabel("Password")).toHaveAttribute("aria-busy", "true");
   await client.getByLabel("Password").focus();
   await client.keyboard.press("End");
@@ -106,7 +106,7 @@ test("the studio adds a password; a client already in types it; the raw API can'
   // A username names the link, so a password manager saves one password per link, not one for the whole site.
   await expect(client.locator('input[autocomplete="username"]')).toHaveValue(new RegExp(` · ${token?.slice(0, 8)}$`));
   await client.getByLabel("Password").fill(PASSWORD);
-  await client.getByRole("button", { name: "Listen" }).click();
+  await client.getByRole("button", { name: "Listen", exact: true }).click();
   await expect(client).toHaveURL(reviewUrl);
   await expect(client.getByRole("heading", { name: title })).toBeVisible();
 
@@ -146,7 +146,7 @@ test("a password typed before the page is ready still opens the mixes, and never
     await field.fill(PASSWORD);
     expect(await hydrated()).toBe(false);
     if (pressed === "late") await expect.poll(hydrated).toBe(true);
-    await client.getByRole("button", { name: "Listen" }).click();
+    await client.getByRole("button", { name: "Listen", exact: true }).click();
     await expect(client).toHaveURL(/\/review\//);
     expect(visited.filter((url) => url.includes("password="))).toEqual([]);
     await ctx.close();

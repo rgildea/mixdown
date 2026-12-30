@@ -45,7 +45,7 @@ test("a client who opts in gets one email with their review link, and the mail a
   // A: one line under the review, for a client who only listens (#465); Email me opens the field.
   const { ctx, page: client } = await clientPage(browser);
   await client.goto(sharePath);
-  await client.getByRole("button", { name: "Listen" }).click();
+  await client.getByRole("button", { name: "Listen", exact: true }).click();
   await expect(optIn(client)).toContainText("Want an email when there's a new version or your files are ready? Email me");
   await optIn(client).getByRole("button", { name: "Email me" }).click(); // opens the field (#465)
   await optIn(client).getByLabel("Email for new versions and files").fill("not an address");
@@ -114,7 +114,7 @@ test("B asks after a review; the studio removes the address; the unsubscribe pag
 
   const { ctx, page: client } = await clientPage(browser);
   await client.goto(sharePath);
-  await client.getByRole("button", { name: "Listen" }).click();
+  await client.getByRole("button", { name: "Listen", exact: true }).click();
   await client.getByRole("group", { name: `Your review of ${title}` }).getByRole("button", { name: "Approve", exact: true }).click();
   await client.getByRole("region", { name: "Your review", exact: true }).getByRole("button", { name: "Submit review" }).click();
   const dialog = client.getByRole("dialog", { name: "Send your review?" });

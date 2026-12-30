@@ -112,7 +112,7 @@ test("the engineer deletes the wrong upload: its audio goes, the latest is curre
   // The client sees v4, v2 and v1, and no Manage versions.
   const { ctx, page: client } = await clientPage(browser);
   await client.goto(sharePath);
-  await client.getByRole("button", { name: "Listen" }).click();
+  await client.getByRole("button", { name: "Listen", exact: true }).click();
   await expect(client).toHaveURL(/\/review\//);
   await picker(client).click();
   await expect(client.getByRole("option")).toHaveCount(3);
@@ -180,7 +180,7 @@ test("a client, another studio and a cross-origin request can't delete a version
 
   const { ctx, page: client } = await clientPage(browser);
   await client.goto(sharePath);
-  await client.getByRole("button", { name: "Listen" }).click();
+  await client.getByRole("button", { name: "Listen", exact: true }).click();
   await expect(client).toHaveURL(/\/review\//);
   // Posted to the studio's project page, the proxy sends a client to /login. Their own review page imports
   // version-actions.ts for Make current, but Next serves only the actions a page uses, so it answers `{}` there.

@@ -74,7 +74,7 @@ test("the studio exports the comments on show as MIDI, plain text and CSV; a cli
 
   const { ctx, page: client } = await clientPage(browser);
   await client.goto(sharePath);
-  await client.getByRole("button", { name: "Listen" }).click();
+  await client.getByRole("button", { name: "Listen", exact: true }).click();
   await expect(comments(client)).toContainText("Kick is late");
   await expect(client.getByRole("button", { name: "Export…" })).toHaveCount(0);
   await ctx.close();

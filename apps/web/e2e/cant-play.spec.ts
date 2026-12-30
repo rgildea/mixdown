@@ -35,7 +35,7 @@ async function clientOpens(browser: Browser, sharePath: string, before?: (p: Pag
   const { ctx, page } = await clientPage(browser);
   if (before) await before(page);
   await page.goto(sharePath);
-  await page.getByRole("button", { name: "Listen" }).click();
+  await page.getByRole("button", { name: "Listen", exact: true }).click();
   await expect(page).toHaveURL(/\/review\//);
   return { ctx, client: page };
 }
