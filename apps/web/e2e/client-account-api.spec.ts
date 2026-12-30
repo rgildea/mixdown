@@ -110,11 +110,12 @@ test("a guest's work moves only with the secret their own session got, once, and
   const [g, bystander, c, other] = [await guest(), await guest(), await client(newAddress()), await client(newAddress())];
   const engineer = `engineer-${crypto.randomUUID()}@example.test`;
   await adminInviteAndCreate(engineer);
-  const projectId = adminSql(`insert into public.projects (workspace_id, created_by, title)
-    select m.workspace_id, m.user_id, 'Low Tide' from public.workspace_members m join auth.users u on u.id = m.user_id
-    where u.email = '${engineer}' returning id`);
-  const linkId = adminSql(`insert into public.share_links (project_id, token, created_by)
-    select id, encode(extensions.gen_random_bytes(32), 'hex'), created_by from public.projects where id = '${projectId}' returning id`);
+  const [projectId, linkId] = [crypto.randomUUID(), crypto.randomUUID()];
+  adminSql(`insert into public.projects (id, workspace_id, created_by, title)
+    select '${projectId}', m.workspace_id, m.user_id, 'Low Tide' from public.workspace_members m join auth.users u on u.id = m.user_id
+    where u.email = '${engineer}'`);
+  adminSql(`insert into public.share_links (id, project_id, token, created_by)
+    select '${linkId}', id, encode(extensions.gen_random_bytes(32), 'hex'), created_by from public.projects where id = '${projectId}'`);
   adminSql(`insert into public.project_access (project_id, user_id, share_link_id) values ('${projectId}', '${g.id}', '${linkId}')`);
   const holder = () => adminSql(`select user_id from public.project_access where project_id = '${projectId}'`);
 
