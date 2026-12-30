@@ -32,7 +32,7 @@ test("a client withdraws an approval, and the studio gets one email once the 10 
   // The client approves the only track, so the project is fully approved, then takes it back.
   const { ctx, page: client } = await clientPage(browser);
   await client.goto(sharePath);
-  await client.getByRole("button", { name: "Listen" }).click();
+  await client.getByRole("button", { name: "Listen", exact: true }).click();
   await expect(client).toHaveURL(/\/review\//);
   const verdict = client.getByTestId("verdict").filter({ hasText: `Your review of ${title}` });
   await verdict.getByRole("button", { name: "Approve", exact: true }).click();

@@ -100,7 +100,7 @@ test("an AIFF uploads with its lossless FLAC copy, and the engineer and the clie
   const { sharePath } = await createProjectLink(page);
   const { ctx, page: client } = await clientPage(browser);
   await client.goto(sharePath);
-  await client.getByRole("button", { name: "Listen" }).click();
+  await client.getByRole("button", { name: "Listen", exact: true }).click();
   await expect(client).toHaveURL(/\/review\//);
   // The client sees the same tag (#227), and keyboard focus opens its tooltip.
   const tag = client.getByTestId("playback-tag");

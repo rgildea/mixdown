@@ -117,7 +117,7 @@ test("tamper: the database refuses a range under 1 s, an end without a start, an
   const { sharePath } = await engineerShares(page, `Range tamper ${Date.now()}`);
   const { ctx, page: client } = await clientPage(browser);
   await client.goto(sharePath);
-  await client.getByRole("button", { name: "Listen" }).click();
+  await client.getByRole("button", { name: "Listen", exact: true }).click();
   await expect(client).toHaveURL(/\/review\//);
   const token = decodeSession(await ctx.cookies())?.access_token;
   const { auth, anon } = publicAuth();

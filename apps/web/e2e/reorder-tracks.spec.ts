@@ -125,7 +125,7 @@ test("the engineer drags a track to a new place, undoes it, and moves one with t
   await expect.poll(() => order(page)).toEqual(["Middle", "Closer", "Opener"]);
   const { ctx, page: client } = await clientPage(browser);
   await client.goto(sharePath);
-  await client.getByRole("button", { name: "Listen" }).click();
+  await client.getByRole("button", { name: "Listen", exact: true }).click();
   await expect(client).toHaveURL(/\/review\//);
   await expect.poll(() => order(client)).toEqual(["Middle", "Closer", "Opener"]);
   await expect(client.getByRole("button", { name: /^Move / })).toHaveCount(0);
@@ -243,7 +243,7 @@ test("a client, another studio, a cross-origin request and a stale list can't re
 
   const { ctx, page: client } = await clientPage(browser);
   await client.goto(sharePath);
-  await client.getByRole("button", { name: "Listen" }).click();
+  await client.getByRole("button", { name: "Listen", exact: true }).click();
   await expect(client).toHaveURL(/\/review\//);
   // A client can't reach the action: only studio pages use project-actions.ts, and the proxy sends a client
   // from them to /login (posted to their own review page, Next answers `{}`). This proves the proxy; the database's refusal is in pgTAP.

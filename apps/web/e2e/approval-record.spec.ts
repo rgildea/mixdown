@@ -44,7 +44,7 @@ test("the record lists every review, withdrawn approvals kept, for the studio an
   const gctx = await browser.newContext({ timezoneId: "America/New_York" });
   const g = { ctx: gctx, page: await gctx.newPage() };
   await g.page.goto(sharePath);
-  await g.page.getByRole("button", { name: "Listen" }).click();
+  await g.page.getByRole("button", { name: "Listen", exact: true }).click();
   await expect(g.page).toHaveURL(/\/review\//);
   await expect(bar(g.page)).toBeVisible();
   const guestIdToken = decodeSession(await gctx.cookies())?.access_token ?? "";

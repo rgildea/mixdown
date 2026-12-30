@@ -69,7 +69,7 @@ test("Listen runs the check only when pressed, and only without a session", asyn
   const loads = await fakeTurnstile(client);
   const tokens = guestSessionTokens(client);
   await client.goto(sharePath);
-  const listen = client.getByRole("button", { name: "Listen" });
+  const listen = client.getByRole("button", { name: "Listen", exact: true });
   await expect(listen).toBeVisible();
   expect(loads.count).toBe(0);
   await listen.click();
@@ -103,7 +103,7 @@ test("with the check blocked, Listen says what to do and works on the next press
         }),
   );
   await client.goto(sharePath);
-  const listen = client.getByRole("button", { name: "Listen" });
+  const listen = client.getByRole("button", { name: "Listen", exact: true });
   await listen.click();
   await expect(client.getByText("We couldn't check your browser. Turn off any ad or content blocker")).toBeVisible();
 
@@ -157,7 +157,7 @@ test("a check that never answers holds Listen back for 10 seconds, no longer", a
   await client.route(TURNSTILE, () => void asked++); // left hanging
   const tokens = guestSessionTokens(client);
   await client.goto(sharePath);
-  await client.getByRole("button", { name: "Listen" }).click();
+  await client.getByRole("button", { name: "Listen", exact: true }).click();
   await expect.poll(() => asked).toBe(1);
   await client.clock.runFor(9_000);
   expect(tokens).toEqual([]);

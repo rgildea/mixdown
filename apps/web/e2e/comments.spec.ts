@@ -47,7 +47,7 @@ test("a client comments at 1:23; the engineer sees it at 1:23 and clicking it se
   const ctx = await browser.newContext();
   const client = await ctx.newPage();
   await client.goto(sharePath);
-  await client.getByRole("button", { name: "Listen" }).click();
+  await client.getByRole("button", { name: "Listen", exact: true }).click();
   await expect(client).toHaveURL(/\/review\//);
   await expect(client.getByTestId("waveform")).toHaveAttribute("data-ready", "true");
   await expect.poll(() => client.locator("audio").evaluate((a: HTMLAudioElement) => a.duration)).toBeCloseTo(100, 0);
@@ -160,7 +160,7 @@ test("posting a comment refreshes the page from the server, and the same <audio>
   const ctx = await browser.newContext();
   const client = await ctx.newPage();
   await client.goto(sharePath);
-  await client.getByRole("button", { name: "Listen" }).click();
+  await client.getByRole("button", { name: "Listen", exact: true }).click();
   await expect(client).toHaveURL(/\/review\//);
   await expect(client.getByTestId("waveform")).toHaveAttribute("data-ready", "true");
   await expect.poll(() => client.locator("audio").evaluate((a: HTMLAudioElement) => a.duration)).toBeCloseTo(100, 0);
@@ -284,7 +284,7 @@ async function clientListens(browser: Browser, sharePath: string, before?: (p: P
   const client = await ctx.newPage();
   if (before) await before(client);
   await client.goto(sharePath);
-  await client.getByRole("button", { name: "Listen" }).click();
+  await client.getByRole("button", { name: "Listen", exact: true }).click();
   await expect(client).toHaveURL(/\/review\//);
   await expect(client.getByTestId("waveform")).toHaveAttribute("data-ready", "true");
   return { ctx, client };

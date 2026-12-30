@@ -2,9 +2,11 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { ButtonLink, Tag, Wordmark, buttonClasses } from "@/components/ui";
+import { ClientMenu } from "@/components/client-menu";
 import { SiteHeader } from "@/components/site-header";
 import { ThemeSwitch } from "@/components/theme-switch";
 import { getSessionUser, isEngineer } from "@/lib/auth";
+import { displayName } from "@/lib/comments";
 import { pageTitle } from "@/lib/project-rules";
 import meters from "./home-meters.jpg";
 
@@ -52,7 +54,8 @@ const lead = "text-[17px] leading-[26px] text-balance text-muted md:text-[19px] 
 /**
  * The public home page (#846, design D; replaced #378's): what Mixdown is, Sign in for invited engineers, an example
  * project, and the way to the source for developers. A signed-in engineer gets the same page with Your projects; no
- * redirect, because a review-link client is signed in too and `/projects` isn't theirs.
+ * redirect, because a review-link client is signed in too and `/projects` isn't theirs. A client with an account (#434) sees
+ * that they're signed in, with their menu.
  */
 export default async function Home() {
   const user = await getSessionUser();
@@ -70,14 +73,15 @@ export default async function Home() {
           <header className="flex h-16 items-center justify-between gap-4 md:h-20">
             <Wordmark />
             <div className="flex items-center gap-5">
-              <span className="text-xs md:text-sm">Private beta, invite only</span>
+              {!user?.email && <span className="text-xs md:text-sm">Private beta, invite only</span>}
               <ThemeSwitch />
+              {user?.email && <ClientMenu name={displayName(user)} email={user.email} />}
             </div>
           </header>
         )}
       </div>
       <main>
-        <Hero engineer={!!engineer} />
+        <Hero engineer={!!engineer} clientEmail={user?.email} />
         <ExampleProject />
         <ul className={`grid gap-8 pt-8 pb-14 md:grid-cols-3 md:gap-14 md:pt-12 md:pb-24 ${gutter}`}>
           {POINTS.map((p) => (
@@ -106,7 +110,7 @@ export default async function Home() {
  * The headline, Sign in and the photo, dark in both themes. The photo sits at the bottom and runs up behind the text,
  * fading into the background. The space under the text grows with the photo, so the meters never reach the text.
  */
-function Hero({ engineer }: { engineer: boolean }) {
+function Hero({ engineer, clientEmail }: { engineer: boolean; clientEmail?: string }) {
   return (
     <section
       aria-labelledby="home-title"
@@ -141,6 +145,13 @@ function Hero({ engineer }: { engineer: boolean }) {
             <ButtonLink href="/projects" variant="primary" size="xl" className="w-fit">
               Your projects
             </ButtonLink>
+          ) : clientEmail ? (
+            <div className="text-[17px] leading-[26px] text-pretty">
+              <p>
+                You&apos;re signed in as <span className="font-medium wrap-anywhere">{clientEmail}</span>.
+              </p>
+              <p className="text-muted">To listen, open the review link your engineer sent you.</p>
+            </div>
           ) : (
             <div className="flex flex-col items-start gap-4 lg:flex-row lg:items-center lg:gap-6">
               <ButtonLink href="/login" variant="primary" size="xl">
@@ -148,7 +159,7 @@ function Hero({ engineer }: { engineer: boolean }) {
               </ButtonLink>
               <div className="max-w-100 text-sm leading-[20px] text-pretty text-muted">
                 <p>Engineers sign in with the address they were invited with.</p>
-                <p>Got a link from your engineer? Open it from their message: there&apos;s nothing to sign in to.</p>
+                <p>Got a link from your engineer? Open it from their message. No account needed.</p>
               </div>
             </div>
           )}

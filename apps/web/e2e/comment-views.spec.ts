@@ -92,7 +92,7 @@ test("Open: the client sees every open comment with its version; the studio reso
 
   const { ctx, page: client } = await clientPage(browser);
   await client.goto(sharePath);
-  await client.getByRole("button", { name: "Listen" }).click();
+  await client.getByRole("button", { name: "Listen", exact: true }).click();
   await expect(client).toHaveURL(/\/review\//);
   await view(client, "Open").click();
   // Newest version first, each with its version tag; the resolved one isn't listed, and there's no Show resolved.

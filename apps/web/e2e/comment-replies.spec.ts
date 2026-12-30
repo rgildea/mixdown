@@ -9,7 +9,7 @@ test.describe.configure({ mode: "parallel" });
 async function clientOn(browser: Parameters<typeof clientPage>[0], sharePath: string) {
   const { ctx, page } = await clientPage(browser);
   await page.goto(sharePath);
-  await page.getByRole("button", { name: "Listen" }).click();
+  await page.getByRole("button", { name: "Listen", exact: true }).click();
   await expect(page).toHaveURL(/\/review\//);
   return { ctx, page };
 }

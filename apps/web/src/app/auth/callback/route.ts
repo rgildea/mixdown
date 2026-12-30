@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
-import type { EmailOtpType } from "@supabase/supabase-js";
+import type { EmailOtpType, User } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
+import { readStudio } from "@/lib/studio";
 import { safeNext } from "@/lib/safe-next";
 import { NEXT_COOKIE } from "@/lib/auth-next";
 
@@ -20,18 +21,21 @@ export async function GET(request: NextRequest) {
 
   const supabase = await createClient();
   let error: unknown = new Error("missing token");
+  let user: User | null = null;
 
   if (tokenHash && type && OTP_TYPES.includes(type)) {
-    ({ error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type }));
+    ({ error, data: { user } } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type }));
   } else if (code) {
-    ({ error } = await supabase.auth.exchangeCodeForSession(code));
+    ({ error, data: { user } } = await supabase.auth.exchangeCodeForSession(code));
   }
 
   if (error) {
     console.warn("auth callback failed:", error instanceof Error ? error.message : error);
     return NextResponse.redirect(new URL("/login?error=link", origin));
   }
-  const response = NextResponse.redirect(new URL(next, origin));
+  // `next` is an engineer's page. A client (#434) goes to the home page, which says they're signed in.
+  const engineer = user && (await readStudio(supabase, user));
+  const response = NextResponse.redirect(new URL(engineer ? next : "/", origin));
   response.cookies.delete({ name: NEXT_COOKIE, path: "/auth" });
   return response;
 }

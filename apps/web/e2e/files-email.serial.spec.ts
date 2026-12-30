@@ -23,7 +23,7 @@ async function mailTo(email: string): Promise<Message[]> {
 async function clientOptsIn(browser: Browser, sharePath: string, email: string) {
   const { ctx, page: client } = await clientPage(browser);
   await client.goto(sharePath);
-  await client.getByRole("button", { name: "Listen" }).click();
+  await client.getByRole("button", { name: "Listen", exact: true }).click();
   const optIn = client.getByRole("region", { name: "Email updates" });
   await optIn.getByRole("button", { name: "Email me" }).click();
   await optIn.getByLabel("Email for new versions and files").fill(email);
@@ -135,7 +135,7 @@ test("a client who says they've paid emails the studio once, with a link to the 
   await release(page, projectUrl, /Require payment/);
   const { ctx, page: client } = await clientPage(browser);
   await client.goto(sharePath);
-  await client.getByRole("button", { name: "Listen" }).click();
+  await client.getByRole("button", { name: "Listen", exact: true }).click();
   await client.getByRole("button", { name: "I've paid" }).click();
   await expect(client.getByTestId("payment-claimed")).toBeVisible();
 

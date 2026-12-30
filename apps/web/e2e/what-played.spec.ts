@@ -29,7 +29,7 @@ async function pause(page: Page) {
 
 async function openAsClient(page: Page, sharePath: string) {
   await page.goto(sharePath);
-  await page.getByRole("button", { name: "Listen" }).click();
+  await page.getByRole("button", { name: "Listen", exact: true }).click();
   await expect(page.getByText("The studio can see when this link was opened and what was played.")).toBeVisible();
 }
 

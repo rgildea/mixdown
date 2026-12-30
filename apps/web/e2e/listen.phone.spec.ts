@@ -59,7 +59,7 @@ test("a client's album on a phone: one-row transport, tap to play and seek, Next
 
   const { ctx, page: client } = await clientPage(browser);
   await client.goto(sharePath);
-  await client.getByRole("button", { name: "Listen" }).click();
+  await client.getByRole("button", { name: "Listen", exact: true }).click();
   await expect(client).toHaveURL(/\/review\//);
   await expect(client.getByTestId("waveform")).toHaveAttribute("data-ready", "true");
 

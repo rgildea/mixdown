@@ -45,7 +45,7 @@ test("a client opens a project link, switches tracks and comments on track 2", a
   const { ctx, page: client } = await clientPage(browser);
   await client.goto(sharePath);
   await expect(client.getByRole("heading", { name: "Mixes have been shared with you" })).toBeVisible();
-  await client.getByRole("button", { name: "Listen" }).click();
+  await client.getByRole("button", { name: "Listen", exact: true }).click();
   await expect(client).toHaveURL(new RegExp(`/review/${projectId}$`));
   await expect(client.getByRole("heading", { level: 1, name: title })).toBeVisible();
   await expect(client.getByText("The Testers · 3 tracks")).toBeVisible();
@@ -106,7 +106,7 @@ test("a project guest can't read a track outside the project through the raw API
 
   const { ctx, page: client } = await clientPage(browser);
   await client.goto(sharePath);
-  await client.getByRole("button", { name: "Listen" }).click();
+  await client.getByRole("button", { name: "Listen", exact: true }).click();
   await expect(client).toHaveURL(/\/review\//);
   const token = decodeSession(await ctx.cookies())?.access_token;
   expect(token).toBeTruthy();

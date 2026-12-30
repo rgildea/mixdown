@@ -83,7 +83,7 @@ test("a review sent while the mix still plays counts what was just heard", async
     await route.continue();
   });
   await client.goto(sharePath);
-  await client.getByRole("button", { name: "Listen" }).click();
+  await client.getByRole("button", { name: "Listen", exact: true }).click();
   await client.getByTestId("play-pause").click();
   await expect.poll(async () => (await heard(client)).t, { intervals: [50] }).toBeGreaterThan(0.5);
   await approve(client, title);

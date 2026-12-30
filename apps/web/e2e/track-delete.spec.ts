@@ -36,7 +36,7 @@ test("the engineer deletes a track from its ⋯ menu: it and its audio are gone,
   // A client comments, so there's something to cascade.
   const { ctx, page: client } = await clientPage(browser);
   await client.goto(sharePath);
-  await client.getByRole("button", { name: "Listen" }).click();
+  await client.getByRole("button", { name: "Listen", exact: true }).click();
   await expect(client).toHaveURL(/\/review\//);
   const listenUrl = client.url();
   await client.getByLabel("Comment", { exact: true }).focus();
@@ -126,7 +126,7 @@ test("a client, another workspace and a cross-origin request can't delete a trac
   // from them to /login (posted to their own review page, Next answers `{}`). This proves the proxy; the database's refusal is in pgTAP.
   const { ctx, page: client } = await clientPage(browser);
   await client.goto(sharePath);
-  await client.getByRole("button", { name: "Listen" }).click();
+  await client.getByRole("button", { name: "Listen", exact: true }).click();
   await expect(client).toHaveURL(/\/review\//);
   await expect(callDelete(client)).rejects.toThrow();
 

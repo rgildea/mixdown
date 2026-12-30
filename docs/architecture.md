@@ -281,7 +281,8 @@ the email goes out and sends it (`api/auth/send-email`, `lib/sign-in-email.ts`; 
 One who wants the same comments and approvals on every device types their address on the link's landing
 (`app/s/[token]/client-sign-in.tsx`), then the 8-digit code we email. That makes the anonymous user permanent, with the
 same id and no studio, or signs them in to the account that already has the address (ADR 0034, #434). One hook sends both
-emails: the page's return address, `/s`, is what tells it to send a code and not a link. The
+emails: the page's return address, `/s`, is what tells it to send a code and not a link. A client who signs in at `/login`
+gets the link too, and lands on the home page, which shows that they're signed in. The
 session sits in cookies, and `proxy.ts` refreshes it on each request. Before either (Listen without a session, or Send on
 the login page), the page gets a token from Cloudflare Turnstile and Supabase checks it (`lib/captcha.ts`; ADR 0035, #23;
 production only). Invite-only is enforced by a database trigger

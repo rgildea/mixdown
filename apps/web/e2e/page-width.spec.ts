@@ -36,7 +36,7 @@ test("the client's approval record starts at the wordmark, 960 wide", async ({ p
   const { ctx, page: client } = await clientPage(browser);
   await client.setViewportSize({ width: 1440, height: 900 });
   await client.goto(sharePath);
-  await client.getByRole("button", { name: "Listen" }).click();
+  await client.getByRole("button", { name: "Listen", exact: true }).click();
   await expect(client).toHaveURL(/\/review\//);
   const at = await left(client, `/review/${projectId}/record`);
   expect(at.title).toBe(at.mark);

@@ -55,7 +55,7 @@ test("Download all saves one zip of every released file through the browser's do
   const { ctx, client, sharePath, projectId, projectUrl, zipName } = await releasedToClient(page, browser);
   await client.addInitScript(() => delete (window as { showSaveFilePicker?: unknown }).showSaveFilePicker);
   await client.goto(sharePath);
-  await client.getByRole("button", { name: "Listen" }).click();
+  await client.getByRole("button", { name: "Listen", exact: true }).click();
   await expect(files(client)).toContainText("One zip, saved straight to your computer.");
 
   const saved = client.waitForEvent("download");
@@ -108,7 +108,7 @@ test("Download all writes the zip to the file picked in the Save dialog, and Can
     };
   });
   await client.goto(sharePath);
-  await client.getByRole("button", { name: "Listen" }).click();
+  await client.getByRole("button", { name: "Listen", exact: true }).click();
   const button = files(client).getByRole("button", { name: /^Download all \(/ });
 
   // Cancel mid-zip: the picked file is thrown away and the card goes back to the button, with nothing to say.
@@ -138,7 +138,7 @@ test("a phone gets no Download all: one file at a time (#384, ADR 0025)", async 
   const { ctx, client, sharePath } = await releasedToClient(page, browser);
   await client.setViewportSize({ width: 390, height: 844 });
   await client.goto(sharePath);
-  await client.getByRole("button", { name: "Listen" }).click();
+  await client.getByRole("button", { name: "Listen", exact: true }).click();
   await expect(files(client).getByRole("button", { name: `Download ${PDF.name}` })).toBeVisible();
   await expect(files(client).getByRole("button", { name: /^Download all/ })).toBeHidden();
   await ctx.close();

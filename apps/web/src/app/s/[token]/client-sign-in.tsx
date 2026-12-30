@@ -199,9 +199,8 @@ export function ClientSignIn({
         </div>
         {canSignIn && (
           <p className="text-sm text-muted">
-            Been here on another device?{" "}
             <Button variant="link" size="sm" onClick={() => goTo("email")}>
-              Sign in
+              Sign in or sign up for a free listener account
             </Button>
           </p>
         )}
@@ -234,7 +233,7 @@ export function ClientSignIn({
   }
   return (
     <>
-      <h1 className="text-title font-semibold text-balance">{step === "code" ? "Type the code we sent" : "Sign in to Mixdown"}</h1>
+      <h1 className="text-title font-semibold text-balance">{step === "code" ? "Type the code we sent" : "Sign in or sign up"}</h1>
       {step === "code" && pendingCode ? (
         <>
           <p className="text-balance text-muted">
