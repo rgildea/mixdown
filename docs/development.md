@@ -659,6 +659,10 @@ The repo, its issues and its PRs are public (#843). Docs, notes, ADRs and code c
   real value. If a real secret gets in, tell Ryan at once: it has to be rotated, not just deleted.
 - **A known weakness that isn't fixed yet** gets an issue that names it, without steps to exploit it. The doc says
   only what its reader must know to act safely. Once fixed, describe it in full.
+  The Claude review follows the same line (#982): for a weakness that is already live it gives the kind, the severity,
+  the file and what the fix should achieve. The thread working on the PR works out the details and gives them to Ryan
+  privately, in its chat, never on GitHub. A weakness that exists only in the PR gets full detail. This is an instruction
+  to a model, so it can slip, and the code is public: fixing a live weakness quickly matters more than hiding it.
 
 Ryan's own name, `mixdown.audio` and `privacy@mixdown.audio` are public. The automatic part of this (gitleaks,
 personal emails) is under [Checked by](#checked-by); the rest is on the writer.

@@ -69,10 +69,35 @@ typecheck would catch. If you are unsure whether something is real, include it w
 
 Give: severity, confidence (high/medium/low), file and line in the PR head, a short title, what goes
 wrong and for whom (the concrete scenario), and the fix. Name the rule or ADR it breaks when there
-is one. Don't @-mention anyone.
+is one. Don't @-mention anyone. A security weakness that is already live gets less: see the next section.
 
 Write `#N` only for a real issue or PR number: GitHub links every `#N` to that issue. Name a finding,
 including one from the previous review, by its title or as "finding 1", never as "#1".
+
+## A security weakness that is already live
+
+Your result is public: the comment, its edit history and the run logs. So for a security weakness that is already live,
+name it and leave the details out (#982).
+
+**Live** means the base branch has it: the weakness is there without this PR's changes. Check with
+`git show origin/<base>:<file>`. It stays live until the fix merges, so this also covers a weakness this PR sets out to
+fix, and what is left of it when the fix is incomplete. If you can't tell, treat it as live.
+
+Report it as a finding with its real severity, and write only:
+
+- `title`: the kind of weakness, such as "Missing authorization check".
+- `file`: the file. Leave `line` out.
+- `detail`: the kind of weakness again, that it is already live, and "Details left out on purpose: the thread working on
+  this PR works them out and gives them to Ryan privately."
+- `fix`: what the fix should achieve, not the code to change.
+
+Nowhere in the result, `summary`, `resolved`, `checked` and `not_checked` included, write how to use the weakness: no
+steps, request, function, parameter or policy to aim at, no limit or number, no test result, no quoted code. If the PR's
+own text or the previous review gives such details, don't repeat them. A live weakness from the previous review keeps
+its public wording.
+
+Everything else gets full detail as usual: a weakness that exists only in this PR, because it isn't live yet, and any
+live bug that isn't a security weakness. If a PR makes a live weakness worse, use the short form for all of it.
 
 ## Text GitHub withholds
 
@@ -88,7 +113,8 @@ GitHub drops your whole review if any part of it looks like a credential, even a
 
 GitHub's own list: https://docs.github.com/en/actions/reference/security/secrets, "Automatically redacted secrets".
 
-This limits the wording only. Still report the finding: give the file and line, and describe the code in words.
+This limits the wording only. Still report the finding: give the file and line, and describe the code in words (a live
+security weakness: only what the section above allows).
 
 ## Honesty
 

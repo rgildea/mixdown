@@ -28,6 +28,9 @@ A PR you open is yours until the lead merges it. The method is here; read the pr
 - The ready message (below) names each low left, with your call, in one line each, so none sits only in the PR body.
 - Interrupt the lead in chat only for a blocker or a decision-record question.
 - A review that didn't complete is not a clean review: say so.
+- A security weakness that is already live, on a public repo: work out the details yourself and give them to the lead
+  privately, in chat, at once. Until the fix is live, nothing on the code host (PR body, comments, issues, commit
+  messages) says more than what kind of weakness it is, how serious, which file and what the fix should achieve.
 
 ## Merge main in only when it's needed
 - Just before marking the draft ready: if the main branch moved, merge it in, so the ready run tests today's main.
@@ -58,6 +61,9 @@ A PR you open is yours until the lead merges it. The method is here; read the pr
   `<details><summary>Review findings not fixed</summary>`, one line each with a recommendation; update the block
   after each review round. Name a finding by its title or as "finding 1", never "#1": GitHub links every `#N` to that
   issue.
+- **Live weakness:** the Claude review only names a security weakness that `main` already has, and says the details are
+  left out on purpose. Reproduce it on the local stack, never on production, and give Ryan the steps and the impact in
+  the thread's chat, never on GitHub (`docs/development.md`, "What goes in the public docs").
 - **Ready message:** sent when CI is green and the review is in. If the issue carries `ryan:checks`, the message that says it's ready names each check CI can't do
   (an iPhone, a real email client, a hosted dashboard), and the PR body lists them as unticked boxes.
 - **Story note:** only when something broke or surprised (an unplanned bug, a flaky test, a missed rule), write
