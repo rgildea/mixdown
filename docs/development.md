@@ -452,7 +452,7 @@ sends the email itself again, with the template in its dashboard. The reason is 
 To let someone in who has used up their share: `delete from private.sign_in_emails where recipient_email = '<address>';`
 
 Locally `npm run db:start` turns the hook on, so a sign-in email needs the app running. Previews keep Supabase's own
-sender, without these limits. Working on sign-in and out of emails? `delete from private.sign_in_emails;` locally.
+sender, without these limits. Signing in and out a lot locally? `npm run db:clear-emails` starts the counts again.
 
 ## Audio worker on production and previews (ADR 0026, #455)
 The worker makes each version's client preview with ffmpeg in `/api/audio/work`. Uploads and Try again poke that route
@@ -573,6 +573,7 @@ Run from the repo root.
 | `npm run db:stop` | Stop the local stack |
 | `npm run db:reset` | Rebuild the local DB from migrations and re-seed dev users |
 | `npm run db:users -- a@example.test` | Create extra local users |
+| `npm run db:clear-emails` | "Too many sign-in emails" locally: clear the counts of our own limits (#976), then ask for the link again |
 | `npm run db:test` | pgTAP database tests (RLS policies) |
 | `npm run db:types` | Regenerate `apps/web/src/lib/database.types.ts` |
 | `npm run dev` | App on http://localhost:3000 against the local stack |

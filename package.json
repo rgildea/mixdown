@@ -29,6 +29,7 @@
     "db:stop": "supabase stop && (docker stop mixdown_rustfs >/dev/null 2>&1 || true)",
     "db:reset": "supabase db reset && node scripts/dev-seed-users.mjs",
     "db:users": "node scripts/dev-seed-users.mjs",
+    "db:clear-emails": "docker exec supabase_db_mixdown psql -U postgres -c 'delete from private.sign_in_emails'",
     "test:e2e": "npm run test:e2e -w @mixdown/web",
     "test:unit": "npm run test:unit -w @mixdown/web",
     "test:encode": "npm run test:encode -w @mixdown/web",
