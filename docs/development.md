@@ -377,8 +377,7 @@ These steps use Cloudflare's `cf` CLI (it comes with `npm install`; `npx cf auth
 Once, after `20261124010000_comment_email.sql` is applied to production (Deploy to production, or the `db push` fallback). Nothing here is in the repo: the key and URL are secrets.
 1. Generate a key: `openssl rand -hex 32`.
 2. **Vercel** (Production): `EMAIL_WORKER_KEY` (the key), `SMTP_HOST=smtp.resend.com`, `SMTP_PORT=465`,
-   `SMTP_USER=resend`, `SMTP_PASS` (a new Resend API key used only for notifications, so it can be revoked without
-   touching sign-in mail), `EMAIL_FROM` (an address on the verified domain, e.g. `Mixdown <notifications@…>`). Redeploy.
+   `SMTP_USER=resend`, `SMTP_PASS` (a Resend API key only the app uses; since #976 it sends sign-in email too), `EMAIL_FROM` (an address on the verified domain, e.g. `Mixdown <notifications@…>`). Redeploy.
 3. **Supabase SQL Editor** (production project), after the redeploy is live:
    ```sql
    select vault.create_secret('<the key>', 'email_worker_key');
@@ -410,6 +409,50 @@ Once, after `20261124010000_comment_email.sql` is applied to production (Deploy 
 5. Post a comment as a client (a private window on a share link) and check the inbox 10 to 11 minutes later.
 
 To rotate the key: update Vercel and `vault.update_secret(...)` together.
+
+## Sign-in email on production (ADR 0035, #976)
+Supabase Auth hands every sign-in email, the invite included, to `POST /api/auth/send-email` (its Send Email hook). Our
+server asks the database, which counts it or refuses it, and then sends it with the SMTP settings above.
+**Cost: $0.** The hook is part of our Supabase plan, and the emails use the same Resend account as before.
+
+| Who (rolling day or hour) | All together | One address |
+|---|---|---|
+| Engineers, invites included | 35 a day | 5 an hour, 10 a day |
+| Clients (from #434 on) | 15 a day | 3 an hour, 5 a day; the same for one guest |
+
+The numbers are in `count_sign_in_email`. With the 50 notifications a day of ADR 0014 they make up the 100 emails a day of
+Resend's free plan.
+
+Turning it on, once, after the migration and the code are live. Until step 4 Supabase sends sign-in email as before:
+1. Make the two secrets:
+   ```bash
+   openssl rand -hex 32
+   echo "v1,whsec_$(openssl rand -base64 32)"
+   ```
+2. **Vercel** (Production): `SIGN_IN_EMAIL_KEY` = the first, `SEND_EMAIL_HOOK_SECRET` = the second, with its
+   `v1,whsec_`. Redeploy.
+3. **Supabase SQL Editor** (production project): `select vault.create_secret('<the first>', 'sign_in_email_key');`
+4. Once the redeploy is live: **Supabase → Authentication → Hooks → Send Email hook**, type HTTPS, URL
+   `https://mixdown.audio/api/auth/send-email`, and the second secret. Save it enabled.
+5. **Check:** ask for a link at `/login` and use it, then send a real invite. Both come from the `EMAIL_FROM` address, and
+   this counts them: `select engineer, sent_at from private.sign_in_emails order by sent_at desc;`
+6. **Supabase → Authentication → Rate Limits**, only now: set the values below. Supabase's own email limit is
+   one for everyone together, so it stays far above ours and is only a backstop.
+
+| Hosted setting | Value | Checked |
+|---|---|---|
+| Email code length (Sign In / Providers → Email) | 8 | RG, 2026-12-30 |
+| Emails sent, per hour | 1,000 | not yet |
+| Sign-ups and sign-ins, per 5 minutes and IP address | 30 | not yet |
+| Code and link checks, per 5 minutes and IP address | 30 | not yet |
+
+**If sign-in email stops:** turn the hook off in the dashboard, and set "Emails sent" back to 30 an hour. Supabase then
+sends the email itself again, with the template in its dashboard. The reason is in Vercel's logs for
+`/api/auth/send-email`, and in Sentry when our server failed or a day's allowance ran out.
+To let someone in who has used up their share: `delete from private.sign_in_emails where recipient_email = '<address>';`
+
+Locally `npm run db:start` turns the hook on, so a sign-in email needs the app running. Previews keep Supabase's own
+sender, without these limits. Working on sign-in and out of emails? `delete from private.sign_in_emails;` locally.
 
 ## Audio worker on production and previews (ADR 0026, #455)
 The worker makes each version's client preview with ffmpeg in `/api/audio/work`. Uploads and Try again poke that route
@@ -736,4 +779,5 @@ the Rules check. Then the change that needed it passes.
 ## Troubleshooting
 - **"Docker isn't running":** start OrbStack or Docker Desktop.
 - **Port 55321 already in use:** find the app with `lsof -nP -iTCP:55321 -sTCP:LISTEN`.
-- **Magic link email missing:** wait a second and retry (rate limit), then check Mailpit.
+- **Magic link email missing:** is the app running? It sends the email (#976). Then wait a second and retry (rate limit),
+  and check Mailpit. "Too many sign-in emails": [our own limits](#sign-in-email-on-production-adr-0035-976).

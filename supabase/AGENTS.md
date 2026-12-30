@@ -33,4 +33,5 @@ Loaded when you work in `supabase/` (through `CLAUDE.md` beside this file). Comm
 - After pulling a change to `config.toml`, recreate the stack (`npx supabase stop && npm run db:start`): `db:reset`
   does not reload auth settings.
 - Magic links use `token_hash` templates (`templates/`); `emailRedirectTo` must stay exactly
-  `${origin}/auth/callback`. Template changes must also be pasted into the hosted dashboards.
+  `${origin}/auth/callback`. Only previews send those templates: elsewhere the app sends sign-in email
+  (`renderSignInEmail`, #976), so change both together (a unit test compares them).

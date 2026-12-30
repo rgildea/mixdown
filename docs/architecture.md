@@ -271,8 +271,9 @@ CORS (`infra/r2-cors.json`) must allow the app's domains, or browsers block uplo
 
 **Supabase Auth** (`lib/auth.ts`, `lib/supabase/*`, `proxy.ts`). Supabase runs sign-in for us. Engineers sign in with
 a magic link sent by email; `npm run invite` makes the account, then sends the first link in the invite's words (one
-Magic Link template, switched by an `invite` flag set only for that send, #733). The template is
-`supabase/templates/magic_link.html` (production: pasted into the dashboard, Authentication → Emails). Clients never sign in: opening a review link quietly creates an *anonymous* user. The
+email, switched by an `invite` flag set only for that send, #733). Supabase makes the link, and our server decides whether
+the email goes out and sends it (`api/auth/send-email`, `lib/sign-in-email.ts`; ADR 0035, #976); previews send
+`supabase/templates/magic_link.html` instead. Clients never sign in: opening a review link quietly creates an *anonymous* user. The
 session sits in cookies, and `proxy.ts` refreshes it on each request. Invite-only is enforced by a database trigger
 (`guard_auth_users`), not by a Supabase setting, because anyone can call Supabase's sign-up API directly (ADR 0004).
 Before their first studio page, an engineer accepts the beta Terms at `/welcome` (`app/welcome/`), and again whenever
@@ -346,7 +347,7 @@ on each push.
 | Someone sees (or can't see) a project they shouldn't (or should) | RLS: the policy and helper for that table in the migrations | pgTAP tests for that table; for a client, is the link still live? |
 | A client's link says not found | The link was revoked or regenerated, or the token is wrong | `share_links` row, `redeem_share_link` |
 | A client already in is asked for a password | The studio added or changed the link's password: by design (ADR 0028 point 10) | `share_links.password_set_at` vs the grant's `project_access.password_ok_at` |
-| A sign-in email doesn't arrive | Locally Mailpit (port 55324); on production Supabase's Auth logs | Is the address invited (`private.invites`)? `supabase/templates/` |
+| A sign-in email doesn't arrive | Locally Mailpit (port 55324); on production Vercel's logs for `/api/auth/send-email`, then Supabase's Auth logs | Is the address invited (`private.invites`)? Has it had its share (`private.sign_in_emails`)? |
 | A comment, review, withdrawal, new-version or files email doesn't arrive | `private.email_outbox` rows: `sent_at`, `attempts`, `last_error`, `next_attempt_at`; `covered_by` on a comment waiting for a review's email (#931) | Vercel logs for `/api/email/drain`; the daily caps in `email_claim_batch` |
 | An upload is refused with "Not enough room" | `workspace_storage(workspace)` as the member: used, limit, pending deletes | `private.storage_pending` rows for the studio (an old `claimed_until` or `check_after` in the past: is the worker running?) |
 | A version has no client preview ("No client preview yet", or "Making…" for minutes) | `private.audio_jobs` for the version: `attempts`, `last_error`, `next_attempt_at`, `claimed_until` | Vercel logs for `/api/audio/work` and the upload's Server Action (`audio worker`); `AUDIO_WORKER_KEY` matches Vault's `audio_worker_key` |

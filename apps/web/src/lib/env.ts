@@ -9,3 +9,6 @@ export const env = {
   supabaseAnonKey: () =>
     required("NEXT_PUBLIC_SUPABASE_ANON_KEY", process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY),
 };
+
+/** A server-only variable, by name. Throws when it's missing. */
+export const serverEnv = (name: string) => required(name, process.env[name]);

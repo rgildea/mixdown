@@ -538,6 +538,9 @@ isOneToOne: false
               "delivery_id": string,"file_name": string,"is_approved_file": boolean,"item_id": string,"item_position": number,"kind": string,"payment_claimed_at": string,"released_at": string,"size_bytes": number,"state": string,"title": string,"version_id": string,"withdrawn_at": string
             }[]
                            },
+"count_sign_in_email":
+{ Args: { "p_email": string,"p_key": string,"p_user_id": string }; Returns: string
+                           },
 "delete_comment":
 { Args: { "comment_id": string }; Returns: {
               "at_ms": number | null,

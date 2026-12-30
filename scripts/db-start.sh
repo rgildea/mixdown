@@ -40,6 +40,8 @@ EXCLUDE="imgproxy,storage-api,edge-runtime,logflare,vector,supavisor,realtime"
 if [[ ( -n "${CLAUDE_CODE_REMOTE:-}" || -n "${CI:-}" ) && "${MIXDOWN_STUDIO:-}" != "1" ]]; then
   EXCLUDE="$EXCLUDE,studio,postgres-meta"
 fi
+# Sign-in email goes through our app, as on production (#976). Not in config.toml: preview branches read that too.
+export SUPABASE_AUTH_HOOK_SEND_EMAIL_ENABLED=true
 start() { npx supabase start -x "$EXCLUDE" "$@"; }
 
 if [[ -n "${CLAUDE_CODE_REMOTE:-}" ]]; then

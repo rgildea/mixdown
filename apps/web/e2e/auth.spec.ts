@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { messagesTo, requestMagicLink } from "./mailpit";
+import { adminInviteAndCreate, adminSql, publicAuth } from "./tamper";
 import { DEV } from "./users";
 
 const USER = DEV; // this worker's user (e2e/users.ts)
@@ -80,4 +81,36 @@ test("uninvited emails see the same message and get no email", async ({ page }) 
 test("a malformed link shows a friendly error", async ({ page }) => {
   await page.goto("/auth/callback?code=not-a-real-code");
   await expect(page).toHaveURL("/login?error=link");
+});
+
+// #976, ADR 0035: our server decides on each sign-in email. The numbers are in sign_in_email_limits.test.sql.
+test("an address that has had its share of sign-in emails gets no more, and the form says so", async ({ page }) => {
+  const email = `at-limit-${Date.now()}@example.test`;
+  await adminInviteAndCreate(email);
+  adminSql(`insert into private.sign_in_emails (engineer, recipient_email, user_id)
+    select true, email, id from auth.users, generate_series(1, 5) where email = '${email}'`);
+  await page.goto("/login");
+  await page.getByLabel("Email").fill(email);
+  await page.getByRole("button", { name: "Send magic link" }).click();
+  await expect(page.getByText("Too many sign-in emails. Use the last one we sent, or try again later.")).toBeVisible();
+  expect(await messagesTo(email)).toHaveLength(0);
+  adminSql(`delete from private.sign_in_emails where recipient_email = '${email}'`);
+});
+
+test("a kind of email the app doesn't use is refused", async () => {
+  const email = `recover-${Date.now()}@example.test`;
+  await adminInviteAndCreate(email);
+  const { auth, anon } = publicAuth();
+  const res = await fetch(`${auth}/recover`, {
+    method: "POST",
+    headers: { apikey: anon, "content-type": "application/json" },
+    body: JSON.stringify({ email }),
+  });
+  expect(res.status).toBe(403);
+  expect(await messagesTo(email)).toHaveLength(0);
+});
+
+test("only Supabase can ask our server to send a sign-in email", async ({ request }) => {
+  const res = await request.post("/api/auth/send-email", { data: { user: { email: DEV } } });
+  expect(res.status()).toBe(401);
 });

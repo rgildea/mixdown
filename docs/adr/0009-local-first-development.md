@@ -36,8 +36,10 @@ They work on any device and support invite emails. Because the template appends 
 short-lived `mixdown_next` cookie, and the **Site URL is set to `/auth/callback`** so Supabase's
 fallback redirect also lands somewhere that can finish sign-in.
 
-**Hosted email:** custom SMTP (Resend free tier) on hosted projects, with the same templates
-pasted into the dashboard. Raises the send limit, reaches any address, needed for Week 3 alerts anyway.
+**Hosted email:** our app sends sign-in email, the invite included, through custom SMTP (Resend free tier). Supabase makes
+the link and hands the email to our server, which decides whether it goes out (ADR 0035, #976). The local stack and CI
+work the same way, with Mailpit. Preview branches keep Supabase's built-in sender and the template in
+`supabase/templates/`.
 
 **Audio storage locally (decided in #6):** RustFS (`rustfs/rustfs:1.0.6`, Apache-2.0, S3-compatible)
 in a container on port 55340 with fixed dev credentials, bucket `mixdown-local`. `src/lib/r2.ts` switches
@@ -59,7 +61,8 @@ The full suite and CI stay in Sprint 6.
 - Mac needs a Docker runtime (OrbStack recommended). First `db:start` pulls a few GB.
 - Cloud sessions: first `db:start` in a fresh container takes a few minutes (image pulls);
   `scripts/db-start.sh` starts `dockerd` and switches registries automatically.
-- Email templates exist in two places (repo for local, dashboard for hosted). Keep them in sync.
+- The sign-in email's words are in two places, `renderSignInEmail` and the previews' template; a unit test keeps them the
+  same. Locally the app has to be running for a sign-in email to arrive.
 - Local and hosted rate limits differ; E2E helpers space out requests (1 email/user/second locally).
 
 ## Changelog
@@ -71,3 +74,4 @@ The full suite and CI stay in Sprint 6.
 | 2026-11-22 | Week 4–6 milestones renamed Sprint 4–6 (~2 days each, Sprint 4 due Nov 25); dates in the body now say Sprint. Decision unchanged. | Iterations took about a day, not a week (Ryan). #176, PR #177 |
 | 2026-11-24 | Environments table: no `mixdown-prod`; `mixdown-dev` is production, and PRs that change `supabase/` get a Supabase preview branch (**ADR 0018**, #11). | Migrations couldn't be tested on previews before merge (PR #197); Ryan chose Supabase Branching. PR #206 |
 | 2026-11-24 | Every PR gets a preview branch; production no longer serves previews (ADR 0018). | No `*.vercel.app` glob on production's redirect URLs. PR #208 |
+| 2026-12-30 | Our app sends sign-in email, no longer Supabase, except on previews. | Supabase can't keep separate allowances for engineers and clients (ADR 0035 points 9 to 12, #976). |

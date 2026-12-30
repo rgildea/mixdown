@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="en">
 <!-- The sign-in email, and the invite email (#733, design from spike #537): `npm run invite` sets the user's `invite`
-     flag (.Data.invite) only while it asks for their first link. Hosted: paste into Authentication -> Emails -> Magic
-     Link, with the subject from supabase/config.toml. -->
+     flag (.Data.invite) only while it asks for their first link. Only previews send this: elsewhere the app does
+     (renderSignInEmail, #976). -->
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="color-scheme" content="light dark"><title>{{ if .Data.invite }}Ryan invited you to the Mixdown beta{{ else }}Your Mixdown sign-in link{{ end }}</title><style>@media (prefers-color-scheme: dark){.bg{background:#141311!important}.card{background:#1b1a17!important;border-color:#2b2925!important}.fg{color:#ece7de!important}.muted{color:#b5aea3!important}.subtle{color:#9a9388!important}.wm{background:#ece7de!important}.cta{background:#e8a54b!important;color:#1a1206!important}}</style></head>
 <body class="bg" style="margin:0;padding:0;background:#f6f3ee;font-family:-apple-system,'Segoe UI',Helvetica,Arial,sans-serif">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="bg" style="background:#f6f3ee"><tr><td align="center" style="padding:24px 16px">

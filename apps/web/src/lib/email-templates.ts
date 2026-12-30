@@ -331,6 +331,8 @@ type Shell = {
   hint?: string;
   /** An Unsubscribe link after the footer's first line (#262). */
   unsubscribe?: string;
+  /** A plain paragraph under the heading (the invite's, #733). */
+  intro?: string;
   /** A line above the rows, set off by an amber rule (#456's unlock line). */
   lead?: string;
 };
@@ -348,6 +350,7 @@ function shell(x: Shell): string {
 ${x.banner ? `<div class="ok" style="background:${L.okSurface};color:${L.okText};border:1px solid ${L.okLine};border-radius:6px;padding:8px 12px;font-size:14px;font-weight:500;margin-bottom:14px">${e(x.banner)}</div>` : ""}
 <div class="fg" style="font-size:18px;line-height:26px;font-weight:600;color:${L.fg}">${e(x.heading)}</div>
 <div class="subtle" style="font-size:13px;color:${L.subtle};margin-top:2px">${e(x.sub)}</div>
+${x.intro ? `<div class="muted" style="font-size:15px;line-height:22px;color:${L.muted};margin-top:14px">${e(x.intro)}</div>` : ""}
 ${x.note ? `<div class="quote" style="border-left:3px solid ${L.line};padding:2px 0 2px 12px;margin-top:14px"><div class="subtle" style="font-size:12px;color:${L.subtle};margin-bottom:2px">${e(x.noteLabel)}</div><div class="fg" style="font-size:15px;line-height:22px;color:${L.fg};white-space:pre-wrap">${e(cutBody(x.note))}</div></div>` : ""}
 ${x.lead ? `<div class="lead fg" style="border-left:3px solid ${L.accentLine};padding:2px 0 2px 12px;margin-top:14px;font-size:14px;line-height:20px;color:${L.fg}">${e(x.lead)}</div>` : ""}
 ${x.rows ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:14px">${x.rows}</table>` : ""}
@@ -772,4 +775,28 @@ export function renderWithdrawalEmail(group: Pick<EmailGroup, "project_title" | 
 export const SEND_DEADLINE_MS = 4 * 60 * 1000;
 export function mayStartSend(claimedAt: number, now: number): boolean {
   return now - claimedAt < SEND_DEADLINE_MS;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The sign-in email, which is also the invite (#733, design from spike #537). Sent for Supabase Auth (ADR 0035, #976).
+
+/**
+ * The email with a sign-in link. `invite`: the person's first one, from `npm run invite`. Its words are also in
+ * supabase/templates/magic_link.html, which previews send; a unit test keeps the two the same.
+ */
+export function renderSignInEmail({ email, invite }: { email: string; invite: boolean }, url: string): RenderedEmail {
+  const subject = invite ? "Ryan invited you to the Mixdown beta" : "Your Mixdown sign-in link";
+  const heading = invite ? "You're invited to the Mixdown beta" : "Sign in to Mixdown";
+  const sub = invite ? "From Ryan, who runs Mixdown" : `For ${email}`;
+  const intro = invite
+    ? `Mixdown is where you send mixes to clients, get comments at the exact moment, and get every track approved. Your account for ${email} is ready: no password, just this button.`
+    : undefined;
+  const works = (what: string) =>
+    `The ${what} works once, within an hour, on any device.${invite ? " After that, get a new link at mixdown.audio/login with this address." : ""}`;
+  const footer = invite
+    ? ["You're getting this because Ryan invited this address to the Mixdown private beta.", "Not expecting it? Ignore it: nothing happens until you sign in."]
+    : ["Didn't ask for this? Ignore it: nobody can sign in without this email."];
+  const text = [heading, sub, "", ...(intro ? [intro.replace("this button", "this link"), ""] : []), "Sign in to Mixdown:", url, "", works("link"), "", ...footer].join("\n");
+  const html = shell({ subject, preview: sub, heading, sub, intro, noteLabel: "", note: null, rows: "", cta: "Sign in to Mixdown", url, hint: works("button"), footer });
+  return { subject, text, html };
 }

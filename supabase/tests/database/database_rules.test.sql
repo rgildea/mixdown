@@ -100,6 +100,7 @@ insert into documented_functions values
   ('public.claim_delivery_paid(p_delivery_id uuid)'),
   ('public.clear_payment_claim(p_delivery_id uuid)'),
   ('public.client_delivery(p_project_id uuid)'),
+  ('public.count_sign_in_email(p_key text, p_user_id uuid, p_email text)'),
   ('public.delete_comment(comment_id uuid)'),
   ('public.delete_version(version_id uuid)'),
   ('public.delivery_item_for_version(p_version_id uuid)'),
