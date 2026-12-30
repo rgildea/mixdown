@@ -8,9 +8,10 @@ import { cx } from "@/components/ui";
 
 /**
  * The header of the pages a share link reaches (#83, mockup A): the review page, its approval record, the link's landing
- * page and the not-available pages. A signed-in engineer gets their usual SiteHeader; anyone else (a client, or a visitor with no session) gets the mark alone, not a link, with the same rule under it. Never an email for a
- * client, and no sign out: it would end the client's link session and their comments would stop being theirs. Both
- * have the theme switch (#242 A), top right.
+ * page and the not-available pages. A signed-in engineer gets their usual SiteHeader; anyone else (a client, or a
+ * visitor with no session) gets the mark alone, not a link, with the same rule under it. Never an email for a client,
+ * and no sign out: it would end the client's link session and their comments would stop being theirs. Both have the
+ * theme switch (#242 A), top right.
  */
 export async function ReviewHeader({ user }: { user: User | null }) {
   if (user && (await isEngineer())) return <SiteHeader user={{ id: user.id, email: user.email ?? null }} />;
