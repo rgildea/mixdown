@@ -423,7 +423,7 @@ server asks the database, which counts it or refuses it, and then sends it with 
 The numbers are in `count_sign_in_email`. With the 50 notifications a day of ADR 0014 they make up the 100 emails a day of
 Resend's free plan.
 
-Turning it on, once, after the migration and the code are live. Until step 4 Supabase sends sign-in email as before:
+On since 2026-12-30. How it was turned on, for a new project or after turning it off:
 1. Make the two secrets:
    ```bash
    openssl rand -hex 32
@@ -442,9 +442,11 @@ Turning it on, once, after the migration and the code are live. Until step 4 Sup
 | Hosted setting | Value | Checked |
 |---|---|---|
 | Email code length (Sign In / Providers → Email) | 8 | RG, 2026-12-30 |
-| Emails sent, per hour | 1,000 | not yet |
-| Sign-ups and sign-ins, per 5 minutes and IP address | 30 | not yet |
-| Code and link checks, per 5 minutes and IP address | 30 | not yet |
+| Emails sent, per hour | 1,000 | RG, 2026-12-30 |
+| Sign-ups and sign-ins, per 5 minutes and IP address | 30 | RG, 2026-12-30 |
+| Code and link checks, per 5 minutes and IP address | 30 | RG, 2026-12-30 |
+| Emails to the same user | 60 seconds apart | RG, 2026-12-30 |
+| Guest (anonymous) sign-ins, per hour and IP address | 30 | RG, 2026-12-30 |
 
 **If sign-in email stops:** turn the hook off in the dashboard, and set "Emails sent" back to 30 an hour. Supabase then
 sends the email itself again, with the template in its dashboard. The reason is in Vercel's logs for
