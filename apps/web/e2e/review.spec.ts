@@ -504,6 +504,7 @@ test("tamper: Request changes needs the caller's comment on that version; the no
 });
 
 test("past one API page of comments, all load and the reviewer's own still counts (#292)", async ({ page, browser }) => {
+  test.slow(); // two browsers and 1000 comments: 28 s on a busy machine (#979)
   const title = `Many comments ${Date.now()}`;
   const shared = await adminCreateTrack(DEV, title);
   await signIn(page, DEV);
@@ -513,26 +514,26 @@ test("past one API page of comments, all load and the reviewer's own still count
   const sharePath = new URL(await panel.getByLabel("Share link").inputValue()).pathname;
   await closeShare(page);
   await adminAddVersion(DEV, shared.id, 1);
-  // 1000 studio comments at 0:00 (PostgREST's max_rows): a page's worth, all ahead of the guest's.
-  adminSql(
-    `insert into public.comments (track_id, version_id, at_ms, body, author_user_id, author_name)
-     select s.id, s.current_version_id, 0, 'Studio note ' || g, s.created_by, 'R.G.'
-     from public.tracks s, generate_series(1, 1000) g where s.id = '${shared.id}'`,
-  );
 
   const { ctx, page: client } = await clientPage(browser);
   await client.goto(sharePath);
   await client.getByRole("button", { name: "Listen", exact: true }).click();
   await expect(client).toHaveURL(/\/review\//);
+  // Posted before the 1000 below: posting renders the whole list again, too slow with 1000 on a busy machine (#979).
+  await comment(client, "Last one, from me.", "J.M.");
+  // 1000 older studio comments at 0:00 (PostgREST's max_rows): a page's worth, all ahead of the guest's.
+  adminSql(
+    `insert into public.comments (track_id, version_id, at_ms, body, author_user_id, author_name, created_at)
+     select s.id, s.current_version_id, 0, 'Studio note ' || g, s.created_by, 'R.G.', now() - interval '1 hour'
+     from public.tracks s, generate_series(1, 1000) g where s.id = '${shared.id}'`,
+  );
+  await client.reload();
   const comments = client.getByRole("region", { name: "Comments" });
   // One version and nothing resolved, so no view switch (#700): count the rows themselves.
   const rows = comments.locator("[data-comment-id]");
-  await expect(rows).toHaveCount(1000);
-  await comment(client, "Last one, from me.", "J.M.");
-  // After a reload, the guest's comment is row 1001: it loads, and Request changes counts it.
-  await client.reload();
+  // The guest's comment is row 1001: it loads, and Request changes counts it.
   await expect(rows).toHaveCount(1001);
-  await expect(comments).toContainText("Last one, from me.");
+  await expect(rows.last()).toContainText("Last one, from me.");
   await pick(client, title, "Request changes").click();
   await expect(verdictRow(client, title)).toContainText("1 comment from you on this mix says what should change.");
   await ctx.close();
