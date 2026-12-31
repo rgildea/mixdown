@@ -9,7 +9,7 @@ export type DialogHandle = Pick<HTMLDialogElement, "open" | "showModal" | "close
 /**
  * The app's one modal dialog (#900): a native `<dialog>`, a bottom sheet under 640px. `className` sets its width. Esc (or
  * Android's back) closes it, except while `busy`: it stays until its action ends, so an error is always seen. `onCancel`
- * hears an Esc that isn't refused, and `onClose` each real close, not one that reopens.
+ * hears an Esc that isn't refused, and `onClose` each real close, not one that reopens or that was opened again since.
  */
 export function Dialog({
   ref,
@@ -63,6 +63,8 @@ export function Dialog({
         else onCancel?.(e);
       }}
       onClose={(e) => {
+        // The event comes some ms after the close. Opened again by then, this news is old: acting on it emptied it (#1008).
+        if (e.target === e.currentTarget && e.currentTarget.open) return;
         // A repeated close request (Android's back, say) gets through even when cancel is prevented.
         if (busy && !asked.current) e.currentTarget.showModal();
         else onClose?.(e);

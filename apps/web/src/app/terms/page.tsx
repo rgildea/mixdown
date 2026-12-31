@@ -50,7 +50,7 @@ const STORED: [who: string, what: string][] = [
     "Clients who make an account",
     "Everything above, and your email address, when you confirmed it and when you last signed in. An account is optional, and there's no password.",
   ],
-  ["Your browser", "Sign-in cookies, an unsent review draft, the address you're waiting for a code at, your loudness-match setting and your theme (dark, light or your device's). No ad or analytics trackers."],
+  ["Your browser", "Sign-in cookies, an unsent review draft, the address you're waiting for a code at and whether you asked for emails there, the projects where you closed the offer of an account, your loudness-match setting and your theme (dark, light or your device's). No ad or analytics trackers."],
   ["Logs", "Our providers keep standard request logs (IP address, browser, time) for a limited time, for security and fixing problems."],
 ];
 

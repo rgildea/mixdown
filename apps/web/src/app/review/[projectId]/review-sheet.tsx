@@ -1,12 +1,15 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { Tag, cx } from "@/components/ui";
 import { formatDuration } from "@/lib/waveform-rules";
 import { trackNumber } from "@/lib/project-rules";
 import { trackStatus, withdrawnLine, type TrackStatus } from "@/lib/review-rules";
 import { StatusCell, WithdrawnLine } from "@/components/review-status";
-import { VersionEmailCard, VersionEmailPrompt, type VersionEmailState } from "./version-emails";
+import { focusOnMount } from "@/components/step-focus";
+import { AccountOffer, AccountOfferDone, useAccountOffer } from "./account-offer";
+import { VersionEmailCard, type VersionEmailState } from "./version-emails";
 import { FileDownload } from "@/components/delivery-files";
 import { useReview, type ReviewTrack } from "./review-context";
 
@@ -26,24 +29,26 @@ function Playing() {
 /**
  * The client's track sheet (#20, #624 mockup B2): for moving between tracks, each row with the client's pick as a tag
  * while they review, else the track's status (review C4: one line a row, no Withdraw here). Picking happens in the
- * player (ReviewVerdict); the bar sends. A one-track project shows no sheet. Under it: the new-version email (#262).
+ * player (ReviewVerdict); the bar sends. A one-track project shows no sheet. Under it: the offer of an account once a
+ * guest's review is sent (#1008), and the new-version email (#262).
  */
 export function ReviewSheet({
   versionEmail = null,
-  projectTitle,
+  signIn,
   checksumsOnRecord = false,
 }: {
   /** Every released track is the approved file (#583): the line under the list points to the checksums (#603). */
   checksumsOnRecord?: boolean;
   /** The client's new-version email (#262): null for a studio member, who gets no card. */
   versionEmail?: VersionEmailState | null;
-  projectTitle: string;
+  /** Whether the client is a guest, who can still make an account (#1008), and the captcha for its email. */
+  signIn: { guest: boolean; captchaKey: string | null };
 }) {
   const r = useReview();
   const { tracks, open, projectId, recordHref, studio } = r;
   const reviewing = r.mode === "reviewing";
-  // B (#262): just after sending, ask for an address once, while this client has none and the project has room.
-  const askingEmail = r.justSent !== null && !!versionEmail && !versionEmail.email && !versionEmail.atCap;
+  const offer = useAccountOffer({ projectId, guest: signIn.guest && r.canReview, justSent: r.justSent !== null });
+  const [notNow, setNotNow] = useState(false);
 
   // Released files (#603): each track downloads from its own row.
   const files = tracks.some((t) => t.file);
@@ -172,10 +177,27 @@ export function ReviewSheet({
       {!r.canReview && (
         <p className="text-sm text-subtle">You&apos;re a member of this studio, so you see status here. Your client submits reviews on this page.</p>
       )}
-      {/* B (#262): asked once a review is sent, in place of A, so the page asks one thing (#539 finding 5). */}
-      {askingEmail && <VersionEmailPrompt projectId={projectId} projectTitle={projectTitle} studio={studio} />}
-      {/* A (#262): always for a client, so one who only listens can opt in too. */}
-      {versionEmail && r.canReview && !askingEmail && <VersionEmailCard projectId={projectId} studio={studio} state={versionEmail} />}
+      {offer.asking && (
+        <AccountOffer
+          projectId={projectId}
+          studio={studio}
+          captchaKey={signIn.captchaKey}
+          canAskUpdates={!!versionEmail && !versionEmail.email && !versionEmail.atCap}
+          onDone={offer.setDone}
+          onClose={() => {
+            offer.close();
+            setNotNow(true);
+          }}
+        />
+      )}
+      {offer.done && <AccountOfferDone {...offer.done} />}
+      {/* Always for a client, so one who only listens can opt in too (#262). While the offer asks, its tick stands in for the
+          line, so the page asks one thing (#539 finding 5). Not now took its button with it: the focus goes here. */}
+      {versionEmail && r.canReview && (!offer.asking || versionEmail.email) && (
+        <div tabIndex={-1} ref={notNow ? focusOnMount : undefined} className="outline-none">
+          <VersionEmailCard projectId={projectId} studio={studio} state={versionEmail} />
+        </div>
+      )}
     </>
   );
 }

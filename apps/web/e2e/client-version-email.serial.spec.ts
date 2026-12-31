@@ -105,7 +105,7 @@ test("a client who opts in gets one email with their review link, and the mail a
   await ctx.close();
 });
 
-test("B asks after a review; the studio removes the address; the unsubscribe page's button turns it off", async ({ page, browser }) => {
+test("after a review the line waits for the account offer; the studio removes the address; the unsubscribe page's button turns it off", async ({ page, browser }) => {
   const stamp = Date.now();
   test.slow(); // a review, three opt-ins
   const title = `Ask after review ${stamp}`;
@@ -121,14 +121,14 @@ test("B asks after a review; the studio removes the address; the unsubscribe pag
   await dialog.getByLabel("Your name").fill("K.L.");
   await dialog.getByRole("button", { name: "Send review" }).click();
 
-  // B: right after the review, naming the project.
-  const ask = client.getByRole("region", { name: "Hear about the next version" });
-  await expect(ask).toContainText(/We'll email you when your engineer uploads a new version of Project \d+, and when your files are ready\./);
-  // Asked once (#626): A's line at the foot of the page hides while B shows.
+  // Right after the review a guest is offered an account instead (#1008), and this line waits (#626) until Not now.
+  const offer = client.getByRole("region", { name: "Listener account" });
+  await expect(offer).toBeVisible();
   await expect(optIn(client)).toHaveCount(0);
-  await ask.getByLabel("Email for the next version").fill(email);
-  await ask.getByRole("button", { name: "Email me" }).click();
-  await expect(ask).toHaveCount(0);
+  await offer.getByRole("button", { name: "Not now" }).click();
+  await optIn(client).getByRole("button", { name: "Email me" }).click(); // opens the field (#465)
+  await optIn(client).getByLabel("Email for new versions and files").fill(email);
+  await optIn(client).getByRole("button", { name: "Email me" }).click();
   await expect(optIn(client)).toContainText(`At ${email}.`);
 
   // The studio removes it (no confirm); the client's card offers the field again.

@@ -32,6 +32,7 @@ export function VersionCard({
   tracks,
   downloads,
   studio,
+  signIn,
 }: {
   trackId: string;
   versions: Version[];
@@ -67,6 +68,8 @@ export function VersionCard({
   downloads?: boolean;
   /** The studio's name, for the client's Preview line (#427). */
   studio?: string | null;
+  /** The client's page (#1008): the way into an account at the name field. */
+  signIn?: { guest: boolean; captchaKey: string | null };
 }) {
   // Loudness matching (#91, #310): computed here on the server from every version's numbers. Clients get the same
   // panel as the studio (target, each version's LUFS-I, true peak, gain and reason), so they get the numbers too. Since
@@ -146,6 +149,7 @@ export function VersionCard({
       tracks={tracks}
       downloads={downloads}
       studio={studio}
+      signIn={signIn}
     />
   );
 }

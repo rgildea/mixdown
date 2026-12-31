@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
-import { clearSentEmails, messagesTo, newCode, requestMagicLink } from "./mailpit";
+import { askForCodeIn, newAddress } from "./client-code";
+import { messagesTo, newCode, requestMagicLink } from "./mailpit";
 import { postAs, reviewAs, sharedAlbum } from "./returning-client";
 import { clientPage } from "./share";
 import { adminInviteAndCreate, adminSql, adminUserExists, sessionUserId, userRpc } from "./tamper";
@@ -8,19 +9,11 @@ import { adminInviteAndCreate, adminSql, adminUserExists, sessionUserId, userRpc
 // Attacks on the raw API are in client-account-api.spec.ts.
 test.describe.configure({ mode: "parallel" });
 
-const newAddress = () => `client-${crypto.randomUUID()}@example.test`;
-
 /** On a link's landing: Sign in, the address, and the code step with the emailed code. Returns the code. */
 async function askForCode(page: Page, sharePath: string, email: string) {
-  const seen = new Set((await messagesTo(email)).map((m) => m.ID));
-  clearSentEmails();
   await page.goto(sharePath);
   await page.getByRole("button", { name: "Sign in or sign up for a free listener account" }).click();
-  await page.getByLabel("Your email").fill(email);
-  await page.getByRole("button", { name: "Email me a code" }).click();
-  await expect(page.getByRole("heading", { name: "Type the code we sent" })).toBeVisible();
-  await expect(page.getByLabel("Code")).toBeFocused();
-  return newCode(email, seen);
+  return askForCodeIn(page, email);
 }
 
 async function typeCode(page: Page, email: string, code: string) {

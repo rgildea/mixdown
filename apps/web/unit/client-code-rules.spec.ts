@@ -12,6 +12,8 @@ test("a waiting code is read back until it stops working", () => {
   const raw = JSON.stringify(pending);
   expect(readPendingCode(raw, 1_000 + CODE_LASTS_MS - 1)).toEqual(pending);
   expect(readPendingCode(raw, 1_000 + CODE_LASTS_MS)).toBeNull();
+  const offer = { ...pending, offer: { projectId: "p1", updates: true } };
+  expect(readPendingCode(JSON.stringify(offer), 1_000)).toEqual(offer);
   for (const bad of [null, "", "{", "null", JSON.stringify({ ...pending, type: "sms" }), JSON.stringify({ ...pending, email: 1 })])
     expect(readPendingCode(bad, 1_000), String(bad)).toBeNull();
 });
@@ -24,5 +26,7 @@ test("a refused request or code says what to do", () => {
   expect(sendCodeError({ status: 500 })).toBe("We couldn't send the email. Try again in a minute.");
   expect(typeCodeError({ status: 403, code: "otp_expired" })).toBe("That code doesn't work. Check it, or send a new one.");
   expect(typeCodeError({ status: 429, code: "over_request_rate_limit" })).toBe("Too many attempts. Wait a minute and try again.");
-  expect(typeCodeError({ status: 500 })).toBe("Couldn't reach the server. Try again.");
+  for (const status of [undefined, 0, 502, 503, 504]) expect(typeCodeError({ status })).toBe("Couldn't reach the server. Try again.");
+  expect(typeCodeError({ status: 422, code: "email_exists" })).toBe("That code didn't work. Send a new one.");
+  expect(typeCodeError({ status: 500, code: "unexpected_failure" })).toBe("That didn't work. Try again, or send a new code.");
 });

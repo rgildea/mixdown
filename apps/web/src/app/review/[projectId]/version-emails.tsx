@@ -4,17 +4,17 @@ import { Button, ErrorText, Input } from "@/components/ui";
 import { checkVersionEmail, senderName, VERSION_EMAIL_FULL, VERSION_EMAIL_MAX } from "@/lib/version-email-rules";
 import { setVersionEmail } from "@/app/review-actions";
 
-// New-version emails on the review link (#262, ADR 0014 point 10, approved mockups 262-a-optin, 262-a-on, 262-b-sent,
-// 262-phone). A: under the review, always there for a client: one line until Email me opens the field (#465); a card once on. B: a prompt after a review is sent, only while this
-// client has no address and the project is under its cap. Both save through the `setVersionEmail` Server Action, which refreshes the page (ADR 0022, #413): the address and
-// the project's cap come back as props.
+// New-version emails on the review link (#262, ADR 0014 point 10, approved mockups 262-a-optin, 262-a-on, 262-phone).
+// Under the review, always there for a client: one line until Email me opens the field (#465); a card once on. It saves
+// through the `setVersionEmail` Server Action, which refreshes the page (ADR 0022, #413): the address and the project's
+// cap come back as props. Right after a review a guest is offered an account instead (account-offer.tsx, #1008).
 
 export type VersionEmailState = { email: string | null; atCap: boolean };
 
 const save = (projectId: string, email: string | null) =>
   setVersionEmail({ projectId, email }).catch(() => ({ ok: false as const, error: "Couldn't reach the server. Try again." }));
 
-/** The address field and "Email me", shared by A and B. Full width on a phone. */
+/** The address field and "Email me". Full width on a phone. */
 function EmailForm({
   projectId,
   initial = "",
@@ -84,7 +84,7 @@ function EmailForm({
   );
 }
 
-/** A: the card under the review sheet. */
+/** The line, or the card, under the review sheet. */
 export function VersionEmailCard({
   projectId,
   studio,
@@ -174,29 +174,6 @@ export function VersionEmailCard({
           setOpening(false);
         }}
       />
-    </section>
-  );
-}
-
-/** B: the prompt after a review is sent, for a client with no address on a project under its cap. */
-export function VersionEmailPrompt({
-  projectId,
-  projectTitle,
-  studio,
-}: {
-  projectId: string;
-  projectTitle: string;
-  studio: string | null;
-}) {
-  return (
-    <section aria-label="Hear about the next version" className="flex flex-col gap-3 rounded-card border border-line bg-surface p-4">
-      <div>
-        <h2 className="font-semibold">Want to hear when the next version is up?</h2>
-        <p className="text-sm text-subtle">
-          We&apos;ll email you when {senderName(studio)} uploads a new version of {projectTitle}, and when your files are ready.
-        </p>
-      </div>
-      <EmailForm projectId={projectId} label="Email for the next version" />
     </section>
   );
 }

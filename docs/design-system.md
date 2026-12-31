@@ -461,7 +461,8 @@ Where a control goes is decided by how often it's used, not by when it was added
   heading on an album, and the player card with the client's verdict under the transport (Approve / Request changes,
   #624) and a secondary "Post comment": the page's one primary is Submit review in the review bar along the bottom
   (counts, Approve all on an album; "Review sent" and Change once sent). The track sheet follows, with the one muted
-  "Email me" line for new-version emails under it (#465), then the Comments `Card` (the right pane from xl, #471).
+  "Email me" line for new-version emails under it (#465); a guest who has just sent a review gets a card offering an
+  account in its place, until they sign in or press Not now (#1008). Then the Comments `Card` (the right pane from xl, #471).
 - **Approval record** (`/projects/[id]/record`, `/review/[projectId]/record`, #235, #466 B): a **Reviews** card first
   (each review once, newest first: the time in mono, who with `guest` or "recorded by", what it decided across the
   tracks ("4 tracks: 2 approved, 2 changes requested"), and its note as a quote with a 2 px `line-strong` left rule),

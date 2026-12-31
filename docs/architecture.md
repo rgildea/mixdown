@@ -188,8 +188,10 @@ There are no other studio or client pages: the old `/songs/*` and `/listen/*` ad
   `project_access` grant, checked live on every read (ADR 0005, 0020).
 - **Client account (ADR 0034, #434):** on the landing, address → code by email → code typed → the landing again, signed
   in, then Listen as before. When they already had an account, what this browser did as a guest moves to it
-  (`start_guest_handoff` before the code is checked, `finish_guest_handoff` after, #978). Their name at the end of
-  the header opens Sign out on this device and Delete account (`components/client-menu.tsx`, `delete_client_account`).
+  (`start_guest_handoff` before the code is checked, `finish_guest_handoff` after, #978). The same steps
+  (`components/code-sign-in.tsx`) run on the review page: in a card once a guest has sent a review, and in a dialog at the
+  name field of a first comment (#1008). Their name at the end of the header opens Sign out on this device and Delete account
+  (`components/client-menu.tsx`, `delete_client_account`).
 
 ## Where rules live
 
@@ -279,7 +281,7 @@ email, switched by an `invite` flag set only for that send, #733). Supabase make
 the email goes out and sends it (`api/auth/send-email`, `lib/sign-in-email.ts`; ADR 0035, #976); previews send
 `supabase/templates/magic_link.html` instead. Clients don't have to sign in: opening a review link quietly creates an *anonymous* user.
 One who wants the same comments and approvals on every device types their address on the link's landing
-(`app/s/[token]/client-sign-in.tsx`), then the 8-digit code we email. That makes the anonymous user permanent, with the
+(`components/code-sign-in.tsx`), then the 8-digit code we email. That makes the anonymous user permanent, with the
 same id and no studio, or signs them in to the account that already has the address (ADR 0034, #434). One hook sends both
 emails: the page's return address, `/s`, is what tells it to send a code and not a link. A client who signs in at `/login`
 gets the link too, and lands on the home page, which shows that they're signed in. The
