@@ -124,7 +124,7 @@ const filters: [string, Issue[]][] = [
 // steps but skips "E2E", so it's left out by name; any other new job with that step stops the script.
 const SLOW_MIN = 10;
 const E2E_JOBS = ["Checks, build, pgTAP and E2E", "Checks, pgTAP and E2E part 1", "E2E part 2", "E2E in WebKit"];
-const OTHER_JOBS = ["Full-size preview encodes", "Repeat new and changed E2E tests"];
+const OTHER_JOBS = ["Full-size preview encodes", "Repeat new and changed E2E tests", "Comment on flaky E2E tests"];
 type Attempt = { full: boolean; green: boolean; minutes: number; flaky: string[]; url: string };
 
 const execGh = promisify(execFile);

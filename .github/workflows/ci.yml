@@ -217,6 +217,12 @@ jobs:
     if: needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    # The flaky tests of each part, for the comment job (#1004): a JSON array of names, or nothing. One output per part, because
+    # the jobs of a matrix share their outputs. The repeat job has no retries, so it has no flaky tests.
+    outputs:
+      flaky_1: ${{ steps.flaky.outputs.flaky_1 }}
+      flaky_2: ${{ steps.flaky.outputs.flaky_2 }}
+      flaky_webkit: ${{ steps.flaky.outputs.flaky_webkit }}
     strategy:
       # A failure in one part doesn't stop the other, so one run shows everything that fails.
       fail-fast: false
@@ -380,20 +386,23 @@ jobs:
           if [[ -n "$SERIAL" ]]; then npx playwright test $SERIAL "${repeat[@]}" --project serial --no-deps; fi
 
       # A flaky test (failed, then passed on its retry) leaves the job green, so on its own `failure()` would never
-      # upload its evidence (#421). Playwright's JSON results count them; any flaky test gets a warning on the run and
-      # the report below.
+      # upload its evidence (#421). Playwright's JSON results name them; any flaky test gets a warning on the run, the
+      # report below and a line in the PR's comment (the "Comment on flaky E2E tests" job, #1004).
       - name: Flaky E2E tests
         id: flaky
         if: ${{ !cancelled() && needs.changes.outputs.e2e == 'true' }}
         working-directory: apps/web
+        env:
+          PART: ${{ matrix.part }}
         run: |
           results=test-results/results.json
           if [[ ! -f "$results" ]]; then echo "No E2E results file."; exit 0; fi
-          n=$(node -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).stats.flaky ?? 0)' "$results")
+          names=$(node scripts/list-flaky-tests.mts "$results")
+          n=$(jq length <<<"$names")
           echo "Flaky tests: $n"
           if [[ "$n" -gt 0 ]]; then
             echo "::warning title=Flaky E2E::$n test(s) failed, then passed on retry. Their screenshots and the report are in this run's playwright-report artifact."
-            echo "flaky=true" >> "$GITHUB_OUTPUT"
+            { echo "flaky=true"; echo "flaky_$PART=$names"; } >> "$GITHUB_OUTPUT"
           fi
 
       - name: Upload Playwright report
@@ -461,6 +470,58 @@ jobs:
           echo "::notice title=Tested tree::tested-tree=${TREE}"
           echo "::notice title=Tested tree::tested-base=${BASE}"
           echo "::notice title=Tested tree::tested-head=${HEAD_SHA}"
+
+  # One comment on the PR names its flaky tests, so whoever watches the PR sees them on a green run too (#1004). A later run
+  # adds its own to that comment, and a run with none writes nothing. The test jobs run the PR's code, so they stay
+  # read-only: this job may write to the PR, checks nothing out, and gets only the names. The PR chooses those, so they're
+  # shown as code, where GitHub makes no links, mentions or HTML. Not on a fork's PR, whose token can't write.
+  flaky:
+    name: Comment on flaky E2E tests
+    needs: tests
+    if: >-
+      !cancelled() && github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      (needs.tests.outputs.flaky_1 || needs.tests.outputs.flaky_2 || needs.tests.outputs.flaky_webkit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Post or update the comment
+        uses: actions/github-script@v7
+        env:
+          FLAKY_1: ${{ needs.tests.outputs.flaky_1 }}
+          FLAKY_2: ${{ needs.tests.outputs.flaky_2 }}
+          FLAKY_WEBKIT: ${{ needs.tests.outputs.flaky_webkit }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        with:
+          script: |
+            const MARKER = "<!-- mixdown-flaky-tests -->";
+            const { FLAKY_1, FLAKY_2, FLAKY_WEBKIT, HEAD_SHA, RUN_URL } = process.env;
+            // On one line, without what could end the code span.
+            const asCode = (name) => "`" + name.replace(/[\s\p{C}]+/gu, " ").replaceAll("`", "'").slice(0, 300) + "`";
+            const lines = [FLAKY_1, FLAKY_2, FLAKY_WEBKIT]
+              .flatMap((names) => JSON.parse(names || "[]"))
+              .map((name) => `- ${asCode(name)} on ${HEAD_SHA.slice(0, 7)} ([run](${RUN_URL}))`);
+
+            const issue = { ...context.repo, issue_number: context.payload.pull_request.number };
+            const comments = await github.paginate(github.rest.issues.listComments, issue);
+            const mine = comments.find((c) => c.user?.login === "github-actions[bot]" && c.body?.startsWith(MARKER));
+            const before = mine?.body ?? [
+              MARKER,
+              "## Flaky E2E tests",
+              "",
+              "Each of these failed, then passed on its retry. A test that flakes once is a bug: file it, or add the run to its " +
+                "open issue. The failure is in the run's `playwright-report` artifact.",
+              "",
+            ].join("\n");
+            // A re-run of one part gives this job the other parts' names again.
+            const added = lines.filter((line) => !before.split("\n").includes(line));
+            if (!added.length) return;
+            const body = [before, ...added].join("\n");
+            if (mine) await github.rest.issues.updateComment({ ...context.repo, comment_id: mine.id, body });
+            else await github.rest.issues.createComment({ ...issue, body });
 
   # The full-size preview encodes (apps/web/encode/, ADR 0026 point 8, #633): two encodes of a file just under 3 hours,
   # at once, both within the 480 s kill, plus one just over 3 hours refused. They take 2-4 minutes and need no stack or
