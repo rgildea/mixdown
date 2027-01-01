@@ -647,7 +647,7 @@ Run from the repo root.
 `npm run check`, `npm run build`, `npm run db:test`, the database types check, `npm run test:parity` and
 `npm run test:e2e` (Chromium, and the dialog focus tests in WebKit too). The stack-free steps come first
 so they fail fast.
-- It's five jobs (#766), or six when a PR changes E2E tests. "What changed?" decides what runs. Then three run side by side, each with its own build and local
+- It's five jobs (#766), or six when a PR changes E2E tests, plus a short one that comments when a test was flaky. "What changed?" decides what runs. Then three run side by side, each with its own build and local
   stack: "Checks, pgTAP and E2E part 1", "E2E part 2", which also runs the `serial` project, and "E2E in WebKit" (below). Last, "Checks, build,
   pgTAP and E2E" passes only if they did: it's the check `main`'s ruleset requires, and the one "a green run" means below.
 - `E2E_PART=1` or `2` picks the half. `apps/web/e2e/parts.ts` deals the spec files out by number of tests, so a new file
@@ -723,9 +723,12 @@ so they fail fast.
   minutes, depending on the runner GitHub gives it (`docs/spikes/2026-12-22-split-e2e.md`).
 - When a step fails, or an E2E test is flaky (fails, then passes on its retry, which leaves the run green), the
   Playwright HTML report and test results are uploaded as the `playwright-report-<attempt>-part-<1|2|webkit>` artifact on the run
-  (Actions → the run → Artifacts; a flaky run also gets a "Flaky E2E" warning). Open it with
+  (Actions → the run → Artifacts; a flaky run also gets a "Flaky E2E" warning and a comment, below). Open it with
   `npx playwright show-report <folder>`. A failed attempt saves a screenshot of the page; the retry records a trace
   (#421).
+- Flaky tests are also named, with a link to the run, in one "Flaky E2E tests" comment on the PR (#1004). A later run adds
+  its own lines, and a run with none leaves the comment as it is. The job that writes it checks out no code: the test jobs run
+  the PR's code, so they stay read-only and hand it only the names. A fork's PR gets no comment, only the warning.
 - Every run with E2E, green or not, also uploads Playwright's JSON results (per-test times) as the
   `e2e-results-<attempt>-part-<1|2|webkit>` artifact, kept 14 days, and puts each project's wall time on the run as an "E2E timings"
   notice. `python3 docs/specs/441-ci-timings/scripts/results-timings.py
